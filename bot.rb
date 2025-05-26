@@ -33,25 +33,26 @@ class DownloadWorker
   # @param playlist_item [Boolean] internal flag: true if this job is a playlist child task
   def perform(video_url, chat_id, playlist_item = false)
     token = ENV['TELEGRAM_TOKEN']
-    # Handle playlist initial request: enqueue individual video jobs
+    # Handle playlist: process sequentially and send final notification
     if video_url.include?('playlist?list=') && !playlist_item
+      # Notify user about playlist start
       Telegram::Bot::Client.run(token) do |bot|
-        bot.api.send_message(chat_id: chat_id, text: 'Обнаружен плейлист. Создаю задачи для каждого видео...')
+        bot.api.send_message(chat_id: chat_id, text: 'Обнаружен плейлист. Начинаю загрузку аудио из плейлиста...')
       end
-      # Get list of video IDs and enqueue jobs
+      # Fetch video IDs from playlist
       ids = `yt-dlp --flat-playlist --get-id "#{video_url}"`.split("\n")
       if ids.empty?
         Telegram::Bot::Client.run(token) do |bot|
           bot.api.send_message(chat_id: chat_id, text: 'Не удалось получить список видео из плейлиста.')
         end
       else
+        # Process each video sequentially
         ids.each do |vid|
-          # enqueue each video as a playlist child task (skip per-video start message)
-          DownloadWorker.perform_async("https://www.youtube.com/watch?v=#{vid}", chat_id, true)
+          perform("https://www.youtube.com/watch?v=#{vid}", chat_id, true)
         end
-        # Notify when all tasks have been created
+        # Notify completion of playlist
         Telegram::Bot::Client.run(token) do |bot|
-          bot.api.send_message(chat_id: chat_id, text: "Задачи для #{ids.size} видео плейлиста созданы и запущены.")
+          bot.api.send_message(chat_id: chat_id, text: 'Плейлист полностью скачен.')
         end
       end
       return
