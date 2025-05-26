@@ -54,33 +54,36 @@ class DownloadWorker
           bot.api.send_message(chat_id: chat_id, text: "Файл слишком большой (#{mb} MB). Пробую конвертировать в более низком качестве...")
         end
 
-        lower_file = File.join(tmp_dir, "#{id}_low.mp3")
-        # Re-encode at lower bitrate (64k)
-        if system('ffmpeg', '-i', file, '-b:a', '64k', '-y', lower_file)
+        bitrates = %w[64k 48k 32k 16k]
+        sent = false
+        last_size = nil
+        bitrates.each do |br|
+          lower_file = File.join(tmp_dir, "#{id}_#{br}.mp3")
+          system('ffmpeg', '-i', file, '-b:a', br, '-y', lower_file)
           if File.exist?(lower_file)
-            low_size = File.size(lower_file)
-            if low_size <= max_size
+            last_size = File.size(lower_file)
+            if last_size <= max_size
               Telegram::Bot::Client.run(token) do |bot|
                 bot.api.send_audio(chat_id: chat_id, audio: Faraday::UploadIO.new(lower_file, 'audio/mpeg'))
               end
-            else
-              mb_low = (low_size.to_f / (1024 * 1024)).round(1)
-              Telegram::Bot::Client.run(token) do |bot|
-                bot.api.send_message(chat_id: chat_id, text: "Даже после конвертации размер #{mb_low} MB превышает лимит 50 MB.")
-              end
-            end
-          else
-            Telegram::Bot::Client.run(token) do |bot|
-              bot.api.send_message(chat_id: chat_id, text: 'Не удалось получить конвертированный файл.')
+              sent = true
+              File.delete(lower_file)
+              break
             end
           end
-        else
+          File.delete(lower_file) if File.exist?(lower_file)
+        end
+        unless sent
+          if last_size
+            mb_low = (last_size.to_f / (1024 * 1024)).round(1)
+            message = "Даже после конвертации размер #{mb_low} MB превышает лимит 50 MB."
+          else
+            message = 'Не удалось переконвертировать аудио.'
+          end
           Telegram::Bot::Client.run(token) do |bot|
-            bot.api.send_message(chat_id: chat_id, text: 'Не удалось переконвертировать аудио.')
+            bot.api.send_message(chat_id: chat_id, text: message)
           end
         end
-
-        File.delete(lower_file) if File.exist?(lower_file)
       else
         # Send audio to user
         Telegram::Bot::Client.run(token) do |bot|
