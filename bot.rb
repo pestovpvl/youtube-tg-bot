@@ -2,6 +2,8 @@
 require 'sinatra'
 # Use Puma web server for Sinatra (Ruby >=3 removed default WEBrick)
 require 'puma'
+# Explicitly load the Puma Rack handler so Sinatra can find the :puma adapter
+require 'rack/handler/puma'
 set :server, :puma
 require 'json'
 require 'sidekiq'
