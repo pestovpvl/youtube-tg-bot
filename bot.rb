@@ -67,13 +67,14 @@ class DownloadWorker
     tmp_dir = '/tmp'
     FileUtils.mkdir_p(tmp_dir)
     id = SecureRandom.uuid
-    output_template = File.join(tmp_dir, "#{id}.%(ext)s")
+    # Embed YouTube title in filename (sanitized by yt-dlp) before unique ID
+    output_template = File.join(tmp_dir, "%(title)s-#{id}.%(ext)s")
 
     # Download audio via yt-dlp
     system('yt-dlp', '-x', '--audio-format', 'mp3', '-o', output_template, video_url)
 
-    # Locate downloaded file
-    file = Dir.glob(File.join(tmp_dir, "#{id}.*")).first
+    # Locate downloaded file (matches any filename containing our unique ID)
+    file = Dir.glob(File.join(tmp_dir, "*#{id}.*")).first
     unless file && File.exist?(file)
       Telegram::Bot::Client.run(token) do |bot|
         bot.api.send_message(chat_id: chat_id, text: 'Не удалось скачать аудио.')
@@ -92,7 +93,8 @@ class DownloadWorker
       sent = false
       last_size = nil
       bitrates.each do |br|
-        lower_file = File.join(tmp_dir, "#{id}_#{br}.mp3")
+        # Create low-bitrate version based on original filename
+        lower_file = file.sub(/\.mp3$/, "_#{br}.mp3")
         system('ffmpeg', '-i', file, '-b:a', br, '-y', lower_file)
         if File.exist?(lower_file)
           last_size = File.size(lower_file)
