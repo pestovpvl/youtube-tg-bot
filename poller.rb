@@ -18,12 +18,12 @@ Telegram::Bot::Client.run(token) do |bot|
 
     text = message.text.strip
     chat_id = message.chat.id
-    # Check for YouTube link
-    if text.match?(%r{^(https?://)?(www\.)?(youtube\.com/watch\?v=|youtu\.be/)[\w-]+})
+    # Check for YouTube video or playlist link
+    if text.match?(%r{^(https?://)?(www\.)?(youtube\.com/watch\?v=|youtu\.be/)[\w-]+}) || text.include?('playlist?list=')
       DownloadWorker.perform_async(text, chat_id)
     else
       bot.api.send_message(chat_id: chat_id,
-                            text: 'Пожалуйста, отправьте ссылку на видео YouTube.')
+                            text: 'Пожалуйста, отправьте ссылку на видео или плейлист YouTube.')
     end
   end
 end
