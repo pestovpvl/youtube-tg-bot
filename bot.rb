@@ -27,13 +27,18 @@ end
 class DownloadWorker
   include Sidekiq::Worker
 
-  def perform(video_url, chat_id)
+  # perform downloads a single video or initializes playlist download tasks
+  # @param video_url [String] YouTube video URL or playlist URL
+  # @param chat_id [Integer] Telegram chat ID
+  # @param playlist_item [Boolean] internal flag: true if this job is a playlist child task
+  def perform(video_url, chat_id, playlist_item = false)
     token = ENV['TELEGRAM_TOKEN']
-    # Handle playlist: spawn separate jobs for each video
-    if video_url.include?('playlist?list=')
+    # Handle playlist initial request: enqueue individual video jobs
+    if video_url.include?('playlist?list=') && !playlist_item
       Telegram::Bot::Client.run(token) do |bot|
         bot.api.send_message(chat_id: chat_id, text: 'Обнаружен плейлист. Создаю задачи для каждого видео...')
       end
+      # Get list of video IDs and enqueue jobs
       ids = `yt-dlp --flat-playlist --get-id "#{video_url}"`.split("\n")
       if ids.empty?
         Telegram::Bot::Client.run(token) do |bot|
@@ -41,15 +46,22 @@ class DownloadWorker
         end
       else
         ids.each do |vid|
-          DownloadWorker.perform_async("https://www.youtube.com/watch?v=#{vid}", chat_id)
+          # enqueue each video as a playlist child task (skip per-video start message)
+          DownloadWorker.perform_async("https://www.youtube.com/watch?v=#{vid}", chat_id, true)
+        end
+        # Notify when all tasks have been created
+        Telegram::Bot::Client.run(token) do |bot|
+          bot.api.send_message(chat_id: chat_id, text: "Задачи для #{ids.size} видео плейлиста созданы и запущены.")
         end
       end
       return
     end
 
-    # Notify user for single video
-    Telegram::Bot::Client.run(token) do |bot|
-      bot.api.send_message(chat_id: chat_id, text: 'Начинаю загрузку аудио...')
+    # Notify user for single video (skip for playlist child tasks)
+    unless playlist_item
+      Telegram::Bot::Client.run(token) do |bot|
+        bot.api.send_message(chat_id: chat_id, text: 'Начинаю загрузку аудио...')
+      end
     end
 
     tmp_dir = '/tmp'
