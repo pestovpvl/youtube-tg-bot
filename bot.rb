@@ -1,5 +1,8 @@
 #!/usr/bin/env ruby
 require 'sinatra'
+# Use Puma web server for Sinatra (Ruby >=3 removed default WEBrick)
+require 'puma'
+set :server, :puma
 require 'json'
 require 'sidekiq'
 require 'telegram/bot'
