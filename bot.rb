@@ -29,86 +29,90 @@ class DownloadWorker
 
   def perform(video_url, chat_id)
     token = ENV['TELEGRAM_TOKEN']
-    # Notify user
+    # Handle playlist: spawn separate jobs for each video
+    if video_url.include?('playlist?list=')
+      Telegram::Bot::Client.run(token) do |bot|
+        bot.api.send_message(chat_id: chat_id, text: 'Обнаружен плейлист. Создаю задачи для каждого видео...')
+      end
+      ids = `yt-dlp --flat-playlist --get-id "#{video_url}"`.split("\n")
+      if ids.empty?
+        Telegram::Bot::Client.run(token) do |bot|
+          bot.api.send_message(chat_id: chat_id, text: 'Не удалось получить список видео из плейлиста.')
+        end
+      else
+        ids.each do |vid|
+          DownloadWorker.perform_async("https://www.youtube.com/watch?v=#{vid}", chat_id)
+        end
+      end
+      return
+    end
+
+    # Notify user for single video
     Telegram::Bot::Client.run(token) do |bot|
       bot.api.send_message(chat_id: chat_id, text: 'Начинаю загрузку аудио...')
     end
 
-    # Prepare temporary directory
     tmp_dir = '/tmp'
     FileUtils.mkdir_p(tmp_dir)
     id = SecureRandom.uuid
-    # Prepare template and download arguments (support single video and playlist)
-    playlist = video_url.include?('playlist?list=')
-    if playlist
-      output_template = File.join(tmp_dir, "#{id}_%(playlist_index)s.%(ext)s")
-    else
-      output_template = File.join(tmp_dir, "#{id}.%(ext)s")
-    end
-    args = ['yt-dlp', '-x', '--audio-format', 'mp3', '-o', output_template]
-    args << '--yes-playlist' if playlist
-    args << video_url
-    system(*args)
+    output_template = File.join(tmp_dir, "#{id}.%(ext)s")
 
-    # Collect downloaded files
-    files = if playlist
-              Dir.glob(File.join(tmp_dir, "#{id}_*.mp3")).sort
-            else
-              file = Dir.glob(File.join(tmp_dir, "#{id}.*")).first
-              file && File.exist?(file) ? [file] : []
-            end
+    # Download audio via yt-dlp
+    system('yt-dlp', '-x', '--audio-format', 'mp3', '-o', output_template, video_url)
 
-    if files.empty?
+    # Locate downloaded file
+    file = Dir.glob(File.join(tmp_dir, "#{id}.*")).first
+    unless file && File.exist?(file)
       Telegram::Bot::Client.run(token) do |bot|
         bot.api.send_message(chat_id: chat_id, text: 'Не удалось скачать аудио.')
       end
-    else
-      max_size = 50 * 1024 * 1024 # 50 MB
+      return
+    end
+
+    max_size = 50 * 1024 * 1024 # 50 MB
+    size = File.size(file)
+    if size > max_size
+      mb = (size.to_f / (1024 * 1024)).round(1)
+      Telegram::Bot::Client.run(token) do |bot|
+        bot.api.send_message(chat_id: chat_id, text: "Файл слишком большой (#{mb} MB). Пробую конвертировать в более низком качестве...")
+      end
       bitrates = %w[64k 48k 32k 16k]
-      files.each do |file|
-        size = File.size(file)
-        if size > max_size
-          mb_orig = (size.to_f / (1024 * 1024)).round(1)
-          Telegram::Bot::Client.run(token) do |bot|
-            bot.api.send_message(chat_id: chat_id, text: "Файл #{File.basename(file)} (#{mb_orig} MB) слишком большой. Попытка конвертировать...")
-          end
-          sent = false
-          last_size = nil
-          bitrates.each do |br|
-            lower_file = file.sub(/\.mp3$/, "_#{br}.mp3")
-            system('ffmpeg', '-i', file, '-b:a', br, '-y', lower_file)
-            if File.exist?(lower_file)
-              last_size = File.size(lower_file)
-              if last_size <= max_size
-                Telegram::Bot::Client.run(token) do |bot|
-                  bot.api.send_audio(chat_id: chat_id, audio: Faraday::UploadIO.new(lower_file, 'audio/mpeg'))
-                end
-                sent = true
-                File.delete(lower_file)
-                break
-              end
-            end
-            File.delete(lower_file) if File.exist?(lower_file)
-          end
-          unless sent
-            if last_size
-              mb_low = (last_size.to_f / (1024 * 1024)).round(1)
-              msg = "Даже после конвертации размер #{mb_low} MB превышает лимит 50 MB для файла #{File.basename(file)}."
-            else
-              msg = 'Не удалось переконвертировать аудио.'
-            end
+      sent = false
+      last_size = nil
+      bitrates.each do |br|
+        lower_file = File.join(tmp_dir, "#{id}_#{br}.mp3")
+        system('ffmpeg', '-i', file, '-b:a', br, '-y', lower_file)
+        if File.exist?(lower_file)
+          last_size = File.size(lower_file)
+          if last_size <= max_size
             Telegram::Bot::Client.run(token) do |bot|
-              bot.api.send_message(chat_id: chat_id, text: msg)
+              bot.api.send_audio(chat_id: chat_id, audio: Faraday::UploadIO.new(lower_file, 'audio/mpeg'))
             end
-          end
-        else
-          Telegram::Bot::Client.run(token) do |bot|
-            bot.api.send_audio(chat_id: chat_id, audio: Faraday::UploadIO.new(file, 'audio/mpeg'))
+            sent = true
+            File.delete(lower_file)
+            break
           end
         end
-        File.delete(file)
+        File.delete(lower_file) if File.exist?(lower_file)
+      end
+      unless sent
+        if last_size
+          mb_low = (last_size.to_f / (1024 * 1024)).round(1)
+          msg = "Даже после конвертации размер #{mb_low} MB превышает лимит 50 MB."
+        else
+          msg = 'Не удалось переконвертировать аудио.'
+        end
+        Telegram::Bot::Client.run(token) do |bot|
+          bot.api.send_message(chat_id: chat_id, text: msg)
+        end
+      end
+    else
+      Telegram::Bot::Client.run(token) do |bot|
+        bot.api.send_audio(chat_id: chat_id, audio: Faraday::UploadIO.new(file, 'audio/mpeg'))
       end
     end
+
+    File.delete(file) if File.exist?(file)
   end
 end
 
