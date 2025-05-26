@@ -1,7 +1,7 @@
 #!/usr/bin/env ruby
 require 'sinatra'
-# Disable all Rack::Protection middleware (we rely on Apache proxy for security)
-set :protection, false
+# Disable HostAuthorization check from Rack::Protection (we rely on Apache proxy for security)
+set :protection, except: :host_authorization
 # Use Puma web server for Sinatra (Ruby >=3 removed default WEBrick)
 require 'puma'
 # Explicitly load the Puma Rack handler so Sinatra can find the :puma adapter

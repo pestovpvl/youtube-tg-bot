@@ -1,4 +1,4 @@
 require './bot'
-# Disable all Rack::Protection middleware (HostAuthorization, etc.) since Apache secures it
-Sinatra::Application.disable :protection
+# Disable only the HostAuthorization check from Rack::Protection
+Sinatra::Application.set :protection, except: :host_authorization
 run Sinatra::Application
