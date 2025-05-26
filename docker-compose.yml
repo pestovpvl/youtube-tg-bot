@@ -16,6 +16,13 @@ services:
       - .env
     depends_on:
       - redis
+  poller:
+    build: .
+    env_file:
+      - .env
+    command: bundle exec ruby poller.rb
+    depends_on:
+      - redis
 
   redis:
     image: redis:6-alpine
