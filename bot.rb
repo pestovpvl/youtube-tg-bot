@@ -87,22 +87,17 @@ get '/' do
   'Telegram bot is running.'
 end
 
-if __FILE__ == $0
-  # Optionally set Telegram webhook if WEBHOOK_URL is provided
-  if ENV['WEBHOOK_URL'] && !ENV['WEBHOOK_URL'].empty?
-    begin
-      token = ENV['TELEGRAM_TOKEN']
-      webhook_url = ENV['WEBHOOK_URL'].chomp('/') + '/webhook'
-      Telegram::Bot::Client.run(token) do |bot|
-        bot.api.setWebhook(url: webhook_url)
-      end
-      puts "Webhook set to #{webhook_url}"
-    rescue StandardError => e
-      warn "Failed to set Telegram webhook: #{e.message}"
+# Automatically set Telegram webhook if WEBHOOK_URL and TELEGRAM_TOKEN are provided
+if ENV['WEBHOOK_URL'] && !ENV['WEBHOOK_URL'].empty? && ENV['TELEGRAM_TOKEN']
+  webhook_url = ENV['WEBHOOK_URL'].chomp('/') + '/webhook'
+  begin
+    Telegram::Bot::Client.run(ENV['TELEGRAM_TOKEN']) do |bot|
+      bot.api.setWebhook(url: webhook_url)
     end
-  else
-    warn 'WEBHOOK_URL not set or empty; skipping Telegram webhook configuration.'
+    warn "Webhook set to #{webhook_url}"
+  rescue StandardError => e
+    warn "Failed to set Telegram webhook: #{e.message}"
   end
-  # Start the Sinatra application
-  Sinatra::Application.run!
+else
+  warn 'WEBHOOK_URL or TELEGRAM_TOKEN not set; skipping Telegram webhook configuration.'
 end
