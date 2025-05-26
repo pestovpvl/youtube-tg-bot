@@ -1,4 +1,4 @@
 require './bot'
-# Disable host header checks so proxied Telegram webhook requests are accepted
-Sinatra::Application.set :protection, except: :host_authorization
+# Disable all Rack::Protection middleware (HostAuthorization, etc.) since Apache secures it
+Sinatra::Application.disable :protection
 run Sinatra::Application
