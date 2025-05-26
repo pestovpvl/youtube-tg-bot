@@ -83,14 +83,20 @@ get '/' do
 end
 
 if __FILE__ == $0
-  # Optionally set webhook if WEBHOOK_URL is provided
-  if ENV['WEBHOOK_URL']
-    token = ENV['TELEGRAM_TOKEN']
-    webhook_url = ENV['WEBHOOK_URL'].chomp('/') + '/webhook'
-    Telegram::Bot::Client.run(token) do |bot|
-      bot.api.setWebhook(url: webhook_url)
+  # Optionally set Telegram webhook if WEBHOOK_URL is provided
+  if ENV['WEBHOOK_URL'] && !ENV['WEBHOOK_URL'].empty?
+    begin
+      token = ENV['TELEGRAM_TOKEN']
+      webhook_url = ENV['WEBHOOK_URL'].chomp('/') + '/webhook'
+      Telegram::Bot::Client.run(token) do |bot|
+        bot.api.setWebhook(url: webhook_url)
+      end
+      puts "Webhook set to #{webhook_url}"
+    rescue StandardError => e
+      warn "Failed to set Telegram webhook: #{e.message}"
     end
-    puts "Webhook set to #{webhook_url}"
+  else
+    warn 'WEBHOOK_URL not set or empty; skipping Telegram webhook configuration.'
   end
   run!
 end
