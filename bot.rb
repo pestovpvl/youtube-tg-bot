@@ -98,5 +98,6 @@ if __FILE__ == $0
   else
     warn 'WEBHOOK_URL not set or empty; skipping Telegram webhook configuration.'
   end
-  run!
+  # Start the Sinatra application
+  Sinatra::Application.run!
 end
