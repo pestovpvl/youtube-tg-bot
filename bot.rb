@@ -1,5 +1,7 @@
 #!/usr/bin/env ruby
 require 'sinatra'
+# Disable host authorization check so proxied Telegram webhooks aren’t blocked
+set :protection, except: :host_authorization
 # Use Puma web server for Sinatra (Ruby >=3 removed default WEBrick)
 require 'puma'
 # Explicitly load the Puma Rack handler so Sinatra can find the :puma adapter
