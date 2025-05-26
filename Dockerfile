@@ -19,5 +19,5 @@ COPY . .
 # Expose the Sinatra port
 EXPOSE 4567
 
-# Default command: start the Sinatra app via rackup using Puma
-CMD ["bundle", "exec", "rackup", "-o", "0.0.0.0", "-p", "4567", "-s", "puma"]
+# Default command: start the Sinatra app via Puma directly
+CMD ["bundle", "exec", "puma", "-b", "tcp://0.0.0.0:4567"]
