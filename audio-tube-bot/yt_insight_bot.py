@@ -17,6 +17,7 @@ from telegram.ext import (
     filters,
 )
 import openai
+import whisper
 
 # Configure logging
 logging.basicConfig(
@@ -30,7 +31,7 @@ load_dotenv()
 
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN_YT_INSIGHT")
 OPENAI_API_KEY_YT_INSIGHT = os.getenv("OPENAI_API_KEY_YT_INSIGHT")
-WHISPER_MODEL = os.getenv("WHISPER_MODEL", "whisper-1")
+WHISPER_MODEL = os.getenv("WHISPER_MODEL", "small")
 
 if not TELEGRAM_TOKEN:
     logger.error("Environment variable TELEGRAM_TOKEN_YT_INSIGHT is not set")
@@ -39,7 +40,11 @@ if not OPENAI_API_KEY_YT_INSIGHT:
     logger.error("Environment variable OPENAI_API_KEY_YT_INSIGHT is not set")
     exit(1)
 
+# Configure OpenAI API key for summarization
 openai.api_key = OPENAI_API_KEY_YT_INSIGHT
+
+# Load local Whisper model for transcription
+model = whisper.load_model(WHISPER_MODEL)
 
 
 # Regex to detect YouTube URLs
@@ -82,11 +87,10 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 ],
                 check=True,
             )
-            await status_msg.edit_text("Делаю транскрипцию аудио через OpenAI Whisper API...")
-            # Transcribe using OpenAI Whisper API
-            with open(filepath, 'rb') as audio_file:
-                transcription = openai.Audio.transcribe(WHISPER_MODEL, audio_file)
-                transcript = transcription.get('text', '')
+            await status_msg.edit_text("Делаю транскрипцию аудио локально через Whisper...")
+            # Transcribe audio locally with Whisper
+            result = model.transcribe(filepath, language="ru")
+            transcript = result.get("text", "")
     except subprocess.CalledProcessError:
         logger.exception("Error during audio download")
         await status_msg.edit_text("Ошибка при скачивании аудио.")
