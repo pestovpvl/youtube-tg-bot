@@ -23,13 +23,6 @@ services:
     command: bundle exec ruby poller.rb
     depends_on:
       - redis
-  python-bot:
-    build:
-      context: ./audio-tube-bot
-    env_file:
-      - .env
-    depends_on:
-      - redis
 
   redis:
     image: redis:6-alpine
