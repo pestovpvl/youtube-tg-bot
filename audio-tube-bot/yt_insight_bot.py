@@ -125,9 +125,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         key_points = data.get("key_points", [])
     except Exception:
         logger.exception("Error during summarization")
-        await status_msg.edit_text(
-            "Не удалось сформировать резюме. Вот что получилось:\n" + content
-        )
+        await status_msg.edit_text("Не удалось сформировать резюме.")
         return
 
     # Send summary
