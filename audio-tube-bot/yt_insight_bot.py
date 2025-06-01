@@ -31,7 +31,7 @@ load_dotenv()
 
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN_YT_INSIGHT")
 OPENAI_API_KEY_YT_INSIGHT = os.getenv("OPENAI_API_KEY_YT_INSIGHT")
-WHISPER_MODEL = os.getenv("WHISPER_MODEL", "small")
+WHISPER_MODEL = os.getenv("WHISPER_MODEL", "tiny")
 
 if not TELEGRAM_TOKEN:
     logger.error("Environment variable TELEGRAM_TOKEN_YT_INSIGHT is not set")

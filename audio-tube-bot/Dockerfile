@@ -9,7 +9,14 @@ WORKDIR /app
 
 # Install Python dependencies
 COPY requirements.txt ./
+# Install Python dependencies
 RUN pip install --no-cache-dir -r requirements.txt
+
+# Pre-download Whisper 'tiny' model to cache at build time (avoids runtime download)
+RUN python3 - <<EOF
+import whisper
+whisper.load_model("tiny")
+EOF
 
 # Copy application code
 COPY . .
