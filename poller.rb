@@ -9,7 +9,7 @@ Telegram::Bot::Client.run(token) do |bot|
   loop do
     begin
       bot.listen do |message|
-        # TODO: Ваш код обработки сообщений здесь
+        # TODO: Handle massage
       end
     rescue Telegram::Bot::Exceptions::ResponseError => e
       warn "Telegram API error: #{e.message}"
