@@ -1,24 +1,53 @@
 #!/usr/bin/env ruby
 require 'telegram/bot'
+require 'json'
+require 'faraday'
+require 'securerandom'
+require 'fileutils'
+require 'open3'
 
-# Ensure the token is provided
 token = ENV['TELEGRAM_TOKEN']
-abort 'Error: TELEGRAM_TOKEN is not set' unless token && !token.empty?
+abort 'TELEGRAM_TOKEN is not set' unless token
+
+def download_audio(url, chat_id)
+  filename = "audio_#{SecureRandom.hex(4)}.mp3"
+  cmd = ["yt-dlp", "--extract-audio", "--audio-format", "mp3", "-o", filename, url]
+
+  puts "Running: #{cmd.join(' ')}"
+  stdout_str, stderr_str, status = Open3.capture3(*cmd)
+
+  unless status.success?
+    puts "Download failed: #{stderr_str}"
+    return [nil, "Ошибка загрузки: #{stderr_str}"]
+  end
+
+  if File.exist?(filename)
+    [filename, nil]
+  else
+    [nil, "Файл не найден после загрузки"]
+  end
+end
 
 Telegram::Bot::Client.run(token) do |bot|
-  loop do
-    begin
-      bot.listen do |message|
-        # TODO: Handle massage
+  puts 'Poller started'
+  bot.listen do |message|
+    next unless message.is_a?(Telegram::Bot::Types::Message)
+    chat_id = message.chat.id
+    text = message.text&.strip
+
+    if text&.match?(%r{^(https?://)?(www\.)?(youtube\.com/watch\?v=|youtu\.be/)[\w-]+}) || text&.include?('playlist?list=')
+      bot.api.send_message(chat_id: chat_id, text: "🔄 Загружаю аудио...")
+
+      filename, error = download_audio(text, chat_id)
+
+      if error
+        bot.api.send_message(chat_id: chat_id, text: error)
+      else
+        bot.api.send_audio(chat_id: chat_id, audio: Faraday::UploadIO.new(filename, 'audio/mpeg'))
+        FileUtils.rm_f(filename)
       end
-    rescue Telegram::Bot::Exceptions::ResponseError => e
-      warn "Telegram API error: #{e.message}"
-      sleep 10
-      retry
-    rescue StandardError => e
-      warn "Unexpected error: #{e.class}: #{e.message}"
-      sleep 10
-      retry
+    else
+      bot.api.send_message(chat_id: chat_id, text: "❗ Пожалуйста, отправьте ссылку на YouTube видео или плейлист.")
     end
   end
 end

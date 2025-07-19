@@ -1,29 +1,9 @@
 version: '3.8'
-services:
-  web:
-    build: .
-    env_file:
-      - .env
-    ports:
-      - "4567:4567"
-    depends_on:
-      - redis
 
-  worker:
-    build: .
-    command: bundle exec sidekiq -r ./bot.rb
-    env_file:
-      - .env
-    depends_on:
-      - redis
+services:
   poller:
     build: .
     env_file:
       - .env
-    command: bundle exec ruby poller.rb
-    depends_on:
-      - redis
-
-  redis:
-    image: redis:6-alpine
+    command: ruby poller.rb
     restart: unless-stopped

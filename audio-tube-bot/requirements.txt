@@ -1,5 +1,0 @@
-python-telegram-bot>=20.3
-python-dotenv
-openai<1.0.0
-yt-dlp
-openai-whisper
