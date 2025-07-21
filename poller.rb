@@ -19,7 +19,7 @@ def download_audio(url, chat_id)
     ids.each do |vid|
       video_url = "https://www.youtube.com/watch?v=#{vid}"
       filename = "audio_#{SecureRandom.hex(4)}.mp3"
-      cmd = ["yt-dlp", "--ignore-errors", "--extract-audio", "--audio-format", "mp3", "-o", filename, video_url]
+      cmd = ["yt-dlp", "--no-abort-on-error", "--extract-audio", "--audio-format", "mp3", "-o", filename, video_url]
 
       puts "Running: #{cmd.join(' ')}"
       stdout_str, stderr_str, status = Open3.capture3(*cmd)
