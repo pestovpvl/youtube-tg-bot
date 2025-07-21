@@ -11,7 +11,7 @@ abort 'TELEGRAM_TOKEN is not set' unless token
 
 def download_audio(url, chat_id)
   if url.include?("playlist?list=")
-    ids = `yt-dlp --ignore-errors --flat-playlist --get-id "#{url}"`.split("\n")
+    ids = `yt-dlp --ignore-errors --flat-playlist --get-id --extractor-args "youtube:skip=dash" "#{url}"`.split("\n")
     return [nil, "Не удалось получить видео из плейлиста."] if ids.empty?
 
     downloaded_files = []
