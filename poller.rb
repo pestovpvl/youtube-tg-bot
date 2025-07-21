@@ -35,7 +35,7 @@ def download_audio(url, chat_id)
     return [nil, "Не удалось скачать ни одно аудио из плейлиста."]
   else
     filename = "audio_#{SecureRandom.hex(4)}.mp3"
-    cmd = ["yt-dlp", "--extract-audio", "--audio-format", "mp3", "-o", filename, url]
+    cmd = ["yt-dlp", "--ignore-errors", "--extract-audio", "--audio-format", "mp3", "-o", filename, url]
 
     puts "Running: #{cmd.join(' ')}"
     stdout_str, stderr_str, status = Open3.capture3(*cmd)
