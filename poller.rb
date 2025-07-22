@@ -10,46 +10,32 @@ token = ENV['TELEGRAM_TOKEN']
 abort 'TELEGRAM_TOKEN is not set' unless token
 
 def download_audio(url, chat_id)
-  if url.include?("playlist?list=")
-    ids = `yt-dlp --flat-playlist --print "%(id)s" "#{url}" 2>/dev/null`.split("\n")
-    return [nil, "Не удалось получить видео из плейлиста."] if ids.empty?
+  output_dir = "downloads/#{SecureRandom.hex(4)}"
+  FileUtils.mkdir_p(output_dir)
+  output_template = "#{output_dir}/%(title)s.%(ext)s"
+  cmd = [
+    "yt-dlp",
+    "--ignore-errors",
+    "--extract-audio",
+    "--audio-format", "mp3",
+    "--yes-playlist",
+    "-o", output_template,
+    url
+  ]
 
-    downloaded_files = []
+  puts "Running: #{cmd.join(' ')}"
+  stdout_str, stderr_str, status = Open3.capture3(*cmd)
 
-    ids.each do |vid|
-      video_url = "https://www.youtube.com/watch?v=#{vid}"
-      filename = "audio_#{SecureRandom.hex(4)}.mp3"
-      cmd = ["yt-dlp", "--no-abort-on-error", "--extract-audio", "--proxy", "--audio-format", "mp3", "-o", filename, video_url]
+  unless status.success?
+    puts "Download failed: #{stderr_str}"
+    return [nil, "Ошибка загрузки: #{stderr_str}"]
+  end
 
-      puts "Running: #{cmd.join(' ')}"
-      stdout_str, stderr_str, status = Open3.capture3(*cmd)
-
-      if status.success? && File.exist?(filename)
-        downloaded_files << filename
-      else
-        puts "Ошибка загрузки #{video_url}: #{stderr_str}"
-      end
-    end
-
-    return [downloaded_files, nil] if downloaded_files.any?
-    return [nil, "Не удалось скачать ни одно аудио из плейлиста."]
+  files = Dir.glob("#{output_dir}/*.mp3")
+  if files.empty?
+    [nil, "Не удалось найти загруженные аудио."]
   else
-    filename = "audio_#{SecureRandom.hex(4)}.mp3"
-    cmd = ["yt-dlp", "--ignore-errors", "--extract-audio", "--audio-format", "mp3", "-o", filename, url]
-
-    puts "Running: #{cmd.join(' ')}"
-    stdout_str, stderr_str, status = Open3.capture3(*cmd)
-
-    unless status.success?
-      puts "Download failed: #{stderr_str}"
-      return [nil, "Ошибка загрузки: #{stderr_str}"]
-    end
-
-    if File.exist?(filename)
-      [[filename], nil]
-    else
-      [nil, "Файл не найден после загрузки"]
-    end
+    [files, nil]
   end
 end
 
@@ -72,6 +58,7 @@ Telegram::Bot::Client.run(token) do |bot|
           bot.api.send_audio(chat_id: chat_id, audio: Faraday::UploadIO.new(filename, 'audio/mpeg'))
           FileUtils.rm_f(filename)
         end
+        FileUtils.rm_rf(File.dirname(files.first)) if files.any?
       end
     else
       bot.api.send_message(chat_id: chat_id, text: "❗ Пожалуйста, отправьте ссылку на YouTube видео или плейлист.")
