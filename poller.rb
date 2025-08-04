@@ -9,6 +9,10 @@ require 'open3'
 token = ENV['TELEGRAM_TOKEN']
 abort 'TELEGRAM_TOKEN is not set' unless token
 
+# --- Настройки прокси ---
+proxy_url = ENV['TG_PROXY'] || 'http://proxyuser:proxypassword@155.94.173.10:3128'
+conn = Faraday.new(proxy: proxy_url)
+
 def download_audio(url, chat_id)
   output_dir = "downloads/#{SecureRandom.hex(4)}"
   FileUtils.mkdir_p(output_dir)
@@ -39,7 +43,7 @@ def download_audio(url, chat_id)
   end
 end
 
-Telegram::Bot::Client.run(token) do |bot|
+Telegram::Bot::Client.run(token, http_client: conn) do |bot|
   puts 'Poller started'
   bot.listen do |message|
     next unless message.is_a?(Telegram::Bot::Types::Message)
