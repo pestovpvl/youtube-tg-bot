@@ -17,15 +17,18 @@ def download_audio(url, chat_id)
   output_dir = "downloads/#{SecureRandom.hex(4)}"
   FileUtils.mkdir_p(output_dir)
   output_template = "#{output_dir}/%(title)s.%(ext)s"
-  cmd = [
-    "yt-dlp",
-    "--ignore-errors",
-    "--extract-audio",
-    "--audio-format", "mp3",
-    "--yes-playlist",
-    "-o", output_template,
-    url
-  ]
+
+cmd = [
+  "yt-dlp",
+  "--ignore-errors",
+  "--no-abort-on-error",
+  "--force-overwrites",
+  "--extract-audio",
+  "--audio-format", "mp3",
+  "--yes-playlist",
+  "-o", output_template,
+  url
+]
 
   puts "Running: #{cmd.join(' ')}"
   stdout_str, stderr_str, status = Open3.capture3(*cmd)
