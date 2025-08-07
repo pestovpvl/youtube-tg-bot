@@ -5,48 +5,55 @@ require 'faraday'
 require 'securerandom'
 require 'fileutils'
 require 'open3'
+require 'pry'
+require 'dotenv'
+Dotenv.load
 
 token = ENV['TELEGRAM_TOKEN']
 abort 'TELEGRAM_TOKEN is not set' unless token
 
-# --- Настройки прокси ---
 proxy_url = ENV['TG_PROXY'] || 'http://proxyuser:proxypassword@155.94.173.10:3128'
-conn = Faraday.new(proxy: proxy_url)
+faraday_proxy = { proxy: proxy_url }
 
-def download_audio(url, chat_id)
+def download_audio(url)
   output_dir = "downloads/#{SecureRandom.hex(4)}"
   FileUtils.mkdir_p(output_dir)
   output_template = "#{output_dir}/%(title)s.%(ext)s"
 
-cmd = [
-  "yt-dlp",
-  "--ignore-errors",
-  "--no-abort-on-error",
-  "--force-overwrites",
-  "--extract-audio",
-  "--audio-format", "mp3",
-  "--yes-playlist",
-  "-o", output_template,
-  url
-]
+  cmd = [
+    "yt-dlp",
+    "--extract-audio",
+    "--audio-format", "mp3",
+    "--audio-quality", "0",
+    "-o", output_template,
+    url
+  ]
 
   puts "Running: #{cmd.join(' ')}"
-  stdout_str, stderr_str, status = Open3.capture3(*cmd)
-
-  unless status.success?
-    puts "Download failed: #{stderr_str}"
-    return [nil, "Ошибка загрузки: #{stderr_str}"]
-  end
+  system(*cmd)
 
   files = Dir.glob("#{output_dir}/*.mp3")
-  if files.empty?
-    [nil, "Не удалось найти загруженные аудио."]
-  else
-    [files, nil]
-  end
+  return files, "❗ Видео не найдено" if files.empty?
+
+  [files, nil]
 end
 
-Telegram::Bot::Client.run(token, http_client: conn) do |bot|
+if ENV['DEBUG'] == 'true'
+  puts "🔗 Введите ссылку на видео или плейлист:"
+  input = gets.chomp
+  files, error = download_audio(input)
+
+  if error
+    puts error
+  else
+    puts "✅ Загружено файлов: #{files.size}"
+    files.each { |f| puts "- #{f}" }
+  end
+
+  exit
+end
+
+Telegram::Bot::Client.run(token, http_client: Faraday.new(faraday_proxy)) do |bot|
   puts 'Poller started'
   bot.listen do |message|
     next unless message.is_a?(Telegram::Bot::Types::Message)
@@ -56,7 +63,7 @@ Telegram::Bot::Client.run(token, http_client: conn) do |bot|
     if text&.match?(%r{^(https?://)?(www\.)?(youtube\.com/watch\?v=|youtu\.be/)[\w-]+}) || text&.include?('playlist?list=')
       bot.api.send_message(chat_id: chat_id, text: "🔄 Загружаю аудио...")
 
-      files, error = download_audio(text, chat_id)
+      files, error = download_audio(text)
 
       if error
         bot.api.send_message(chat_id: chat_id, text: error)
