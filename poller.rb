@@ -25,9 +25,15 @@ def download_audio(url)
     "--extract-audio",
     "--audio-format", "mp3",
     "--audio-quality", "0",
+    "--user-agent", "Mozilla/5.0",
+    "--no-check-certificate",
     "-o", output_template,
     url
   ]
+
+  # Добавить proxy (если нужен напрямую для yt-dlp)
+  proxy_url = ENV['YT_PROXY']
+  cmd += ["--proxy", proxy_url] if proxy_url
 
   puts "Running: #{cmd.join(' ')}"
   system(*cmd)
