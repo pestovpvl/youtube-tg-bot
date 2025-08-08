@@ -20,65 +20,80 @@ faraday_proxy = { proxy: proxy_url }
 YT_PROXY   = ENV['YT_PROXY']   # например: http://user:pass@host:port
 YT_COOKIES = ENV['YT_COOKIES'] # путь к cookies.txt, если нужно
 
+def base_yt_args(output_template:)
+  args = [
+    "yt-dlp",
+    "--ignore-errors",            # пропускать недоступные
+    "--no-check-certificate",
+    "--user-agent", "Mozilla/5.0",
+    "--trim-filenames",           # чуть компактнее имена файлов
+    "-o", output_template
+  ]
+  args += ["--proxy", YT_PROXY] if YT_PROXY && !YT_PROXY.empty?
+  args += ["--cookies", YT_COOKIES] if YT_COOKIES && !YT_COOKIES.empty?
+  args
+end
+
 def download_audio(url)
   output_dir = "downloads/#{SecureRandom.hex(4)}"
   FileUtils.mkdir_p(output_dir)
   output_template = "#{output_dir}/%(title)s.%(ext)s"
 
-  cmd = [
-    "yt-dlp",
-    "--ignore-errors",            # пропускать недоступные
+  cmd = base_yt_args(output_template: output_template) + [
     "--extract-audio",
     "--audio-format", "mp3",
     "--audio-quality", "0",
-    "--user-agent", "Mozilla/5.0",
-    "--no-check-certificate",
-    "-o", output_template,
+    url
   ]
-  cmd += ["--proxy", YT_PROXY] if YT_PROXY && !YT_PROXY.empty?
-  cmd += ["--cookies", YT_COOKIES] if YT_COOKIES && !YT_COOKIES.empty?
-  cmd << url
 
   puts "Running: #{cmd.join(' ')}"
   system(*cmd)
 
   files = Dir.glob("#{output_dir}/*.mp3")
-  return files, "❗ Видео не найдено" if files.empty?
+  return files, "❗ Видео не скачалось (#{url})" if files.empty?
 
   [files, nil]
 end
 
-def download_audio_or_playlist(url)
-  is_playlist = url.include?('playlist?list=') || url.include?('/playlist?') || url.include?('list=')
-  all_files = []
-
-  if is_playlist
-    puts "📋 Получаю ссылки из плейлиста..."
-    list_cmd = ["yt-dlp", "--flat-playlist", "--ignore-errors", "--print", "%(id)s"]
-    list_cmd += ["--proxy", YT_PROXY] if YT_PROXY && !YT_PROXY.empty?
-    list_cmd += ["--cookies", YT_COOKIES] if YT_COOKIES && !YT_COOKIES.empty?
-    list_cmd << url
-
-    video_ids = `#{list_cmd.join(' ')}`.split("\n").map(&:strip).reject(&:empty?)
-    puts "🎞 Найдено #{video_ids.size} элементов"
-
-    video_ids.each_with_index do |vid, i|
-      video_url = "https://www.youtube.com/watch?v=#{vid}"
-      puts "▶️ [#{i + 1}/#{video_ids.size}] Скачиваю #{video_url}"
-      files, error = download_audio(video_url)
-      if error
-        puts "❌ Пропуск: #{error}"
-        next
-      end
-      all_files.concat(files)
-    end
-
-    return all_files, all_files.empty? ? "❗ Не удалось скачать ни одно видео" : nil
-  else
-    return download_audio(url)
+def playlist_video_urls(url)
+  cmd = base_yt_args(output_template: "%(title)s") + [
+    "--flat-playlist",
+    "--print", "%(webpage_url)s",
+    url
+  ]
+  # Выполняем и забираем stdout
+  stdout, stderr, status = Open3.capture3(*cmd)
+  unless status.success?
+    warn "yt-dlp playlist error: #{stderr}"
   end
+  stdout.split("\n").map(&:strip).reject(&:empty?)
 end
 
+def download_audio_or_playlist(url)
+  # если есть параметр list= — считаем плейлистом
+  is_playlist = url.include?('list=')
+
+  return download_audio(url) unless is_playlist
+
+  puts "📋 Получаю ссылки из плейлиста..."
+  urls = playlist_video_urls(url)
+  puts "🎞 Найдено #{urls.size} элементов"
+
+  all_files = []
+  urls.each_with_index do |video_url, i|
+    puts "▶️ [#{i + 1}/#{urls.size}] Скачиваю #{video_url}"
+    files, error = download_audio(video_url)
+    if error
+      puts "❌ Пропуск: #{error}"
+      next
+    end
+    all_files.concat(files)
+  end
+
+  return all_files, (all_files.empty? ? "❗ Не удалось скачать ни одно видео" : nil)
+end
+
+# Режим одиночного запуска без Telegram (для теста)
 if ENV['DEBUG'] == 'true'
   puts "🔗 Введите ссылку на видео или плейлист:"
   input = STDIN.gets&.chomp.to_s.strip
@@ -94,6 +109,7 @@ if ENV['DEBUG'] == 'true'
   exit
 end
 
+# Telegram-бот
 Telegram::Bot::Client.run(token, http_client: Faraday.new(faraday_proxy)) do |bot|
   puts 'Poller started'
   bot.listen do |message|
