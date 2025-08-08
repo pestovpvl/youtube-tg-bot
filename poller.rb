@@ -5,112 +5,114 @@ require 'faraday'
 require 'securerandom'
 require 'fileutils'
 require 'open3'
-require 'pry'
 require 'dotenv'
 Dotenv.load
 
+# === ENV ===
 token = ENV['TELEGRAM_TOKEN']
 abort 'TELEGRAM_TOKEN is not set' unless token
 
-# --- Прокси для Telegram (HTTP-клиента бота)
-proxy_url = ENV['TG_PROXY'] || 'http://proxyuser:proxypassword@155.94.173.10:3128'
-faraday_proxy = { proxy: proxy_url }
+TG_PROXY   = ENV['TG_PROXY']    # прокси для Telegram клиента
+YT_PROXY   = ENV['YT_PROXY']    # прокси для yt-dlp
+YT_COOKIES = ENV['YT_COOKIES']  # cookies.txt если нужно
 
-# --- Доп. настройки для yt-dlp
-YT_PROXY   = ENV['YT_PROXY']   # например: http://user:pass@host:port
-YT_COOKIES = ENV['YT_COOKIES'] # путь к cookies.txt, если нужно
+# === Telegram Faraday client ===
+faraday_proxy = {}
+faraday_proxy[:proxy] = TG_PROXY if TG_PROXY && !TG_PROXY.empty?
 
-# ---- helpers ----
-def tg_send(bot, chat_id, text)
-  text.to_s.scan(/.{1,3500}/m).each { |chunk| bot.api.send_message(chat_id: chat_id, text: chunk) }
-end
-
-def base_yt_args(output_template:)
-  args = [
-    "yt-dlp",
+# === Общие флаги для yt-dlp ===
+def yt_dlp_common_flags
+  [
     "--ignore-errors",
-    "--no-check-certificate",
+    "--quiet",
+    "--no-warnings",
+    "--no-call-home",
+    "--retries", "20",
+    "--fragment-retries", "20",
     "--user-agent", "Mozilla/5.0",
-    "--trim-filenames",
-    "--format", "ba/bestaudio/bestaudio*",
-    "--extractor-args", "youtube:player_client=android",
-    "-o", output_template
+    "--no-check-certificate"
   ]
-  args += ["--proxy", YT_PROXY] if YT_PROXY && !YT_PROXY.empty?
-  args += ["--cookies", YT_COOKIES] if YT_COOKIES && !YT_COOKIES.empty?
-  args
 end
 
+def add_network_flags(cmd)
+  cmd += ["--proxy",   YT_PROXY]   if YT_PROXY && !YT_PROXY.empty?
+  cmd += ["--cookies", YT_COOKIES] if YT_COOKIES && !YT_COOKIES.empty?
+  cmd
+end
+
+# === Скачивание одного видео ===
 def download_audio(url)
   output_dir = "downloads/#{SecureRandom.hex(4)}"
   FileUtils.mkdir_p(output_dir)
   output_template = "#{output_dir}/%(title)s.%(ext)s"
 
-  cmd = base_yt_args(output_template: output_template) + [
-    "--extract-audio",
-    "--audio-format", "mp3",
-    "--audio-quality", "0",
+  cmd = [
+    "yt-dlp",
+    *yt_dlp_common_flags,
+    "--extract-audio", "--audio-format", "mp3", "--audio-quality", "0",
+    "-o", output_template,
     url
   ]
+  add_network_flags(cmd)
 
   puts "Running: #{cmd.join(' ')}"
-  system(*cmd)
+  stdout, stderr, status = Open3.capture3(*cmd)
 
   files = Dir.glob("#{output_dir}/*.mp3")
-  return files, "❗ Не скачалось: #{url}" if files.empty?
+  return [files, nil] unless files.empty?
 
-  [files, nil]
+  short_err = ([stdout, stderr].join("\n")).split("\n").last(12).join("\n")
+  [files, "❗ Не удалось скачать: #{url}\n#{short_err}"]
 end
 
-def playlist_video_urls(url)
-  # Получаем ПОЛНЫЕ URL видео плейлиста
-  cmd = base_yt_args(output_template: "%(title)s") + [
+# === Получение ссылок из плейлиста (тихо) ===
+def get_playlist_urls(playlist_url)
+  cmd = [
+    "yt-dlp",
+    *yt_dlp_common_flags,
     "--flat-playlist",
     "--print", "%(webpage_url)s",
-    url
+    playlist_url
   ]
-  stdout, stderr, status = Open3.capture3(*cmd)
-  warn "yt-dlp playlist error: #{stderr}" unless status.success?
-  stdout.split("\n").map(&:strip).reject(&:empty?)
+  add_network_flags(cmd)
+
+  out, _err, _ = Open3.capture3(*cmd) # stderr игнорим
+  out.split("\n").map(&:strip).reject(&:empty?) || []
 end
 
-def download_audio_or_playlist(url)
-  is_playlist = url.include?('list=')
-  return download_audio(url) unless is_playlist
+# === Обработка видео или плейлиста ===
+def download_entrypoint(url, notify: nil)
+  if url.include?('list=')
+    links = get_playlist_urls(url)
+    return [], "❗ В плейлисте нет доступных видео" if links.empty?
 
-  puts "📋 Получаю ссылки из плейлиста..."
-  urls = playlist_video_urls(url)
-  puts "🎞 Найдено #{urls.size} элементов"
-
-  all_files = []
-  urls.each_with_index do |video_url, i|
-    puts "▶️ [#{i + 1}/#{urls.size}] #{video_url}"
-    files, error = download_audio(video_url)
-    if error
-      puts "❌ #{error}"
-      next
+    all = []
+    links.each_with_index do |v, i|
+      notify&.call("▶️ [#{i+1}/#{links.size}]")
+      files, _ = download_audio(v) # ошибки по одиночным игнорим
+      all.concat(files)
     end
-    all_files.concat(files)
+    return [all, all.empty? ? "❗ Не удалось скачать ни одно видео" : nil]
+  else
+    return download_audio(url)
   end
-
-  return all_files, (all_files.empty? ? "❗ Не удалось скачать ни одно видео" : nil)
 end
 
-# --- DEBUG режим без Telegram
+# === DEBUG запуск ===
 if ENV['DEBUG'] == 'true'
-  print "🔗 Введите ссылку на видео или плейлист: "
+  puts "🔗 Введите ссылку на видео или плейлист:"
   input = STDIN.gets&.chomp.to_s.strip
-  files, error = download_audio_or_playlist(input)
+  files, error = download_entrypoint(input)
   if error
     puts error
   else
-    puts "✅ Загружено: #{files.size}"
+    puts "✅ Загружено файлов: #{files.size}"
     files.each { |f| puts "- #{f}" }
   end
   exit
 end
 
-# --- Telegram-бот
+# === Telegram bot ===
 Telegram::Bot::Client.run(token, http_client: Faraday.new(faraday_proxy)) do |bot|
   puts 'Poller started'
   bot.listen do |message|
@@ -119,12 +121,12 @@ Telegram::Bot::Client.run(token, http_client: Faraday.new(faraday_proxy)) do |bo
     text = message.text&.strip
 
     if text&.match?(%r{^(https?://)?(www\.)?(youtube\.com/|youtu\.be/).+})
-      tg_send(bot, chat_id, "🔄 Загружаю аудио… Это может занять время.")
+      bot.api.send_message(chat_id: chat_id, text: "🔄 Загружаю аудио...")
 
-      files, error = download_audio_or_playlist(text)
+      files, error = download_entrypoint(text)
 
       if error
-        tg_send(bot, chat_id, error)
+        bot.api.send_message(chat_id: chat_id, text: error)
       else
         sent = 0
         files.each do |filename|
@@ -132,17 +134,17 @@ Telegram::Bot::Client.run(token, http_client: Faraday.new(faraday_proxy)) do |bo
             bot.api.send_audio(chat_id: chat_id, audio: Faraday::UploadIO.new(filename, 'audio/mpeg'))
             sent += 1
           rescue => e
-            tg_send(bot, chat_id, "⚠️ Не отправил #{File.basename(filename)}: #{e.message}")
+            bot.api.send_message(chat_id: chat_id, text: "⚠️ Не удалось отправить #{File.basename(filename)}: #{e.message}")
           ensure
             FileUtils.rm_f(filename)
           end
         end
-        # Удаляем папки
+        # удаляем временные папки
         files.map { |f| File.dirname(f) }.uniq.each { |dir| FileUtils.rm_rf(dir) }
-        tg_send(bot, chat_id, "✅ Готово! Отправлено: #{sent}/#{files.size}")
+        bot.api.send_message(chat_id: chat_id, text: "✅ Готово! Отправлено: #{sent}")
       end
     else
-      tg_send(bot, chat_id, "❗ Пришлите ссылку на YouTube видео или плейлист.")
+      bot.api.send_message(chat_id: chat_id, text: "❗ Пожалуйста, отправьте ссылку на YouTube видео или плейлист.")
     end
   end
 end
