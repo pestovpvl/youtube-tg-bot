@@ -15,34 +15,34 @@ abort 'TELEGRAM_TOKEN is not set' unless token
 proxy_url = ENV['TG_PROXY'] || 'http://proxyuser:proxypassword@155.94.173.10:3128'
 faraday_proxy = { proxy: proxy_url }
 
-def download_audio(url)
-  output_dir = "downloads/#{SecureRandom.hex(4)}"
-  FileUtils.mkdir_p(output_dir)
-  output_template = "#{output_dir}/%(title)s.%(ext)s"
+def download_audio_or_playlist(url)
+  is_playlist = url.include?('playlist?list=')
+  all_files = []
 
-  cmd = [
-    "yt-dlp",
-    "--extract-audio",
-    "--audio-format", "mp3",
-    "--audio-quality", "0",
-    "--user-agent", "Mozilla/5.0",
-    "--no-check-certificate",
-    "-o", output_template,
-    url
-  ]
+  if is_playlist
+    puts "📋 Получаю ссылки из плейлиста..."
+    list_cmd = ["yt-dlp", "--flat-playlist", "--print", "%(url)s", url]
+    video_urls = `#{list_cmd.join(' ')}`.split("\n")
 
-  # Добавить proxy (если нужен напрямую для yt-dlp)
-  proxy_url = ENV['YT_PROXY']
-  cmd += ["--proxy", proxy_url] if proxy_url
+    puts "🎞 Найдено #{video_urls.size} видео"
 
-  puts "Running: #{cmd.join(' ')}"
-  system(*cmd)
+    video_urls.each_with_index do |video_url, i|
+      puts "▶️ [#{i + 1}/#{video_urls.size}] Скачиваю #{video_url}"
+      files, error = download_audio("https://www.youtube.com/watch?v=#{video_url}")
+      if error
+        puts "❌ Ошибка: #{error}"
+        next
+      end
+      all_files.concat(files)
+    end
+  else
+    files, error = download_audio(url)
+    return files, error
+  end
 
-  files = Dir.glob("#{output_dir}/*.mp3")
-  return files, "❗ Видео не найдено" if files.empty?
-
-  [files, nil]
+  return all_files, all_files.empty? ? "❗ Не удалось скачать ни одно видео" : nil
 end
+
 
 if ENV['DEBUG'] == 'true'
   puts "🔗 Введите ссылку на видео или плейлист:"
