@@ -19,7 +19,7 @@ def download_mp3s(url)
 
   cmd = [
     "yt-dlp",
-    "--extract-audio", "--audio-format", "mp3", "--proxy", "http://proxyuser:proxypassword@155.94.173.10:3128", "--player_client", "tv", "--audio-quality", "0",
+    "--extract-audio", "--audio-format", "mp3", "--proxy", "http://155.94.173.10:3128", "--player_client", "tv", "--audio-quality", "0",
     "--ignore-errors", "--no-overwrites", "--yes-playlist",
     "-o", template, url
   ]
