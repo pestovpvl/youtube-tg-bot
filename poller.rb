@@ -10,18 +10,8 @@ token = ENV['TELEGRAM_TOKEN']
 abort 'TELEGRAM_TOKEN is not set' unless token
 
 def download_audio(url, chat_id)
-  output_dir = "downloads/#{SecureRandom.hex(4)}"
-  FileUtils.mkdir_p(output_dir)
-  output_template = "#{output_dir}/%(title)s.%(ext)s"
-  cmd = [
-    "yt-dlp",
-    "--ignore-errors",
-    "--extract-audio",
-    "--audio-format", "mp3",
-    "--yes-playlist",
-    "-o", output_template,
-    url
-  ]
+  filename = "audio_#{SecureRandom.hex(4)}.mp3"
+  cmd = ["yt-dlp", "--extract-audio", "--audio-format", "mp3", "-o", filename, url]
 
   puts "Running: #{cmd.join(' ')}"
   stdout_str, stderr_str, status = Open3.capture3(*cmd)
@@ -31,11 +21,10 @@ def download_audio(url, chat_id)
     return [nil, "Ошибка загрузки: #{stderr_str}"]
   end
 
-  files = Dir.glob("#{output_dir}/*.mp3")
-  if files.empty?
-    [nil, "Не удалось найти загруженные аудио."]
+  if File.exist?(filename)
+    [filename, nil]
   else
-    [files, nil]
+    [nil, "Файл не найден после загрузки"]
   end
 end
 
@@ -49,16 +38,13 @@ Telegram::Bot::Client.run(token) do |bot|
     if text&.match?(%r{^(https?://)?(www\.)?(youtube\.com/watch\?v=|youtu\.be/)[\w-]+}) || text&.include?('playlist?list=')
       bot.api.send_message(chat_id: chat_id, text: "🔄 Загружаю аудио...")
 
-      files, error = download_audio(text, chat_id)
+      filename, error = download_audio(text, chat_id)
 
       if error
         bot.api.send_message(chat_id: chat_id, text: error)
       else
-        files.each do |filename|
-          bot.api.send_audio(chat_id: chat_id, audio: Faraday::UploadIO.new(filename, 'audio/mpeg'))
-          FileUtils.rm_f(filename)
-        end
-        FileUtils.rm_rf(File.dirname(files.first)) if files.any?
+        bot.api.send_audio(chat_id: chat_id, audio: Faraday::UploadIO.new(filename, 'audio/mpeg'))
+        FileUtils.rm_f(filename)
       end
     else
       bot.api.send_message(chat_id: chat_id, text: "❗ Пожалуйста, отправьте ссылку на YouTube видео или плейлист.")
