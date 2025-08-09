@@ -17,17 +17,24 @@ def download_mp3s(url)
   FileUtils.mkdir_p(dir)
   template = "#{dir}/%(playlist_title,artist,uploader|Unknown) - %(title)s.%(ext)s"
 
+  proxy = "http://155.94.173.10:3128"
+  env = { "HTTP_PROXY"=>proxy, "HTTPS_PROXY"=>proxy } # на всякий случай для всех подпроцессов
+
   cmd = [
     "yt-dlp",
-    "--extract-audio", "--audio-format", "mp3", "--proxy", "http://155.94.173.10:3128", "--player_client", "tv", "--audio-quality", "0",
+    "-4",
+    "--proxy", proxy,
+    "--geo-verification-proxy", proxy,
+    "--geo-bypass", "--geo-bypass-country", "US",
+    "--extractor-args", "youtube:player_client=android", # уводит от SABR
     "--ignore-errors", "--no-overwrites", "--yes-playlist",
+    "--extract-audio", "--audio-format", "mp3", "--audio-quality", "0",
     "-o", template, url
   ]
 
-  stdout, stderr, status = Open3.capture3(*cmd)
+  stdout, stderr, status = Open3.capture3(env, *cmd)
   puts stdout, stderr
   raise "yt-dlp failed" unless status.success?
-
   Dir.glob("#{dir}/*.mp3")
 end
 
