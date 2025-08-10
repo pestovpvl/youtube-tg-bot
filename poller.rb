@@ -22,7 +22,8 @@ class Downloader
     return [:error, "Пожалуйста, отправьте правильную ссылку на плейлист или видео"] unless url
 
     if playlist?(url)
-      list = CGI.parse(URI(url).query.to_s)["list"]&.first
+      q = URI.parse(url).query.to_s
+      list = CGI.parse(q).fetch('list', [nil]).first
       return [:error, "Не найден параметр list в ссылке на плейлист"] unless list
       run(%W[yt-dlp -x --audio-format mp3 --yes-playlist -o #{@out_dir}/%(title)s.%(ext)s https://www.youtube.com/playlist?list=#{list}])
     else
@@ -65,9 +66,19 @@ class Sender
   def call
     files = Dir.glob(File.join(@dir, '*.mp3'))
     return 0 if files.empty?
+
     sent = 0
-    files.each do |f|
-      @bot.api.send_audio(chat_id: @chat_id, audio: Faraday::UploadIO.new(f, 'audio/mpeg'))
+    files.each do |path|
+      title = File.basename(path, '.mp3')
+
+      io = Faraday::UploadIO.new(path, 'audio/mpeg', "#{title}.mp3")
+      @bot.api.send_audio(
+        chat_id: @chat_id,
+        audio: io,
+        title: title,        # отображаемое название трека в Telegram
+        caption: title       # подпись к сообщению (по желанию)
+        # performer: 'YouTube' # можно добавить исполнителя, если хочешь
+      )
       sent += 1
     end
     sent
