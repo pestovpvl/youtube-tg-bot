@@ -7,210 +7,182 @@ require 'open3'
 require 'dotenv/load'
 require 'uri'
 require 'cgi'
+require 'tmpdir'
+require 'shellwords'
 
 TOKEN = ENV['TELEGRAM_TOKEN'] or abort 'TELEGRAM_TOKEN is not set'
 
-class Downloader
-  def initialize(text, out_dir)
-    @text = text.to_s.strip
-    @out_dir = File.expand_path(out_dir)
-    FileUtils.mkdir_p(@out_dir)
+# ----------------------------
+# 1. UrlParser: извлекает и понимает URL
+# ----------------------------
+class UrlParser
+  def self.extract(text)
+    url = text.to_s[%r{https?://\S+}]
+    url ? URI.parse(url) : nil
+  rescue
+    nil
   end
 
-  def call
-    url = extract_url(@text)
-    return [:error, "Пожалуйста, отправьте правильную ссылку на плейлист или видео"] unless url
+  def self.playlist_id(uri)
+    return nil unless uri&.query
+    CGI.parse(uri.query).fetch('list', [nil]).first
+  end
+end
 
-    if playlist?(url)
-      q = URI.parse(url).query.to_s
-      list = CGI.parse(q).fetch('list', [nil]).first
-      return [:error, "Не найден параметр list в ссылке на плейлист"] unless list
-      run(%W[yt-dlp -x --audio-format mp3 --yes-playlist -o #{@out_dir}/%(title)s.%(ext)s https://www.youtube.com/playlist?list=#{list}])
-    else
-      run(%W[yt-dlp -x --audio-format mp3 -o #{@out_dir}/%(title)s.%(ext)s #{url}])
-    end
+# ----------------------------
+# 2. YtDlpRunner: работает с yt-dlp
+# ----------------------------
+class YtDlpRunner
+  def initialize(output_dir)
+    @output_dir = output_dir
+    FileUtils.mkdir_p(@output_dir)
+  end
+
+  def download_video(url)
+    run(%W[yt-dlp -x --audio-format mp3 -i -o #{@output_dir}/%(title)s.%(ext)s #{url}])
+  end
+
+  def download_playlist(list_id)
+    run(%W[yt-dlp -x --audio-format mp3 --yes-playlist -i -o #{@output_dir}/%(title)s.%(ext)s https://www.youtube.com/playlist?list=#{list_id}])
   end
 
   private
 
-  def extract_url(text)
-    text[%r{https?://\S+}]
-  end
-
-  def playlist?(url)
-    uri = URI.parse(url)
-    q = uri.query.to_s
-    list = CGI.parse(q).fetch('list', [nil]).first
-    list ||= url[/[?&]list=([^&#]+)/, 1] # optional fallback
-    return true if list
-    false
-  rescue
-    false
-  end
-
   def run(cmd)
-    puts "Running: #{cmd.join(' ')}"
     stdout, stderr, status = Open3.capture3(*cmd)
-    return [:ok, @out_dir] if status.success?
+
+    files = Dir.glob(File.join(@output_dir, '*.mp3'))
+    skipped = stderr.scan(/Video unavailable/).size +
+              stderr.scan(/unavailable videos are hidden/).size
+
+    if !files.empty?
+      return [:ok, { dir: @output_dir, count: files.count, skipped: skipped }]
+    end
+
     [:error, (stderr.empty? ? stdout : stderr)]
   end
 end
 
-class Sender
-  def initialize(bot, chat_id, dir)
-    @bot = bot
-    @chat_id = chat_id
-    @dir = File.expand_path(dir)
+# ----------------------------
+# 3. FileStorage: управляет временными файлами
+# ----------------------------
+class FileStorage
+  def self.tmp_dir
+    File.join(Dir.tmpdir, "yt-mp3-#{SecureRandom.hex(4)}")
   end
 
-  def call
-    files = Dir.glob(File.join(@dir, '*.mp3'))
+  def self.cleanup(dir)
+    FileUtils.rm_rf(dir) if dir && Dir.exist?(dir)
+  end
+end
+
+# ----------------------------
+# 4. AudioCompressor: ужимает большие файлы
+# ----------------------------
+class AudioCompressor
+  MAX_SIZE_MB = 49 # Telegram API лимит ~50 MB
+
+  # Возвращает [путь, сообщение]
+  def self.ensure_fit(path)
+    size_mb = File.size(path).to_f / (1024 * 1024)
+    return [path, nil] if size_mb <= MAX_SIZE_MB
+
+    compressed = path.sub(/\.mp3$/, '_compressed.mp3')
+    system("ffmpeg -y -i #{Shellwords.escape(path)} -b:a 128k #{Shellwords.escape(compressed)}")
+
+    final_size = File.size(compressed).to_f / (1024 * 1024)
+    if final_size > MAX_SIZE_MB
+      # если даже после 128k не влезает → ужать до 96k
+      system("ffmpeg -y -i #{Shellwords.escape(compressed)} -b:a 96k #{Shellwords.escape(compressed)}")
+      return [compressed, "Файл был слишком большим (#{size_mb.round(1)} MB) и ужат до 96k."]
+    end
+
+    [compressed, "Файл был слишком большим (#{size_mb.round(1)} MB) и ужат до 128k."]
+  end
+end
+
+# ----------------------------
+# 5. TelegramSender: отправляет аудио
+# ----------------------------
+class TelegramSender
+  def initialize(bot, chat_id)
+    @bot = bot
+    @chat_id = chat_id
+  end
+
+  def send_audios_from(dir)
+    files = Dir.glob(File.join(dir, '*.mp3'))
     return 0 if files.empty?
 
-    sent = 0
     files.each do |path|
-      title = File.basename(path, '.mp3')
+      safe_path, note = AudioCompressor.ensure_fit(path)
+      title = File.basename(safe_path, '.mp3')
 
-      io = Faraday::UploadIO.new(path, 'audio/mpeg', "#{title}.mp3")
+      io = Faraday::UploadIO.new(safe_path, 'audio/mpeg', "#{title}.mp3")
       @bot.api.send_audio(
         chat_id: @chat_id,
         audio: io,
-        title: title,        # отображаемое название трека в Telegram
-        caption: title       # подпись к сообщению (по желанию)
-        # performer: 'YouTube' # можно добавить исполнителя, если хочешь
+        title: title,
+        caption: [title, note].compact.join("\n") # 👈 подпись включает уведомление
       )
-      sent += 1
     end
-    sent
+
+    files.count
   ensure
-    FileUtils.rm_rf(@dir)
+    FileStorage.cleanup(dir)
   end
 end
 
+# ----------------------------
+# 6. Orchestrator: связывает все шаги
+# ----------------------------
+class DownloadAndSendService
+  def initialize(bot, chat_id, text)
+    @bot = bot
+    @chat_id = chat_id
+    @text = text
+  end
+
+  def call
+    uri = UrlParser.extract(@text)
+    return error("Пожалуйста, отправьте правильную ссылку") unless uri
+
+    out_dir = FileStorage.tmp_dir
+    runner = YtDlpRunner.new(out_dir)
+
+    if (list_id = UrlParser.playlist_id(uri))
+      status, payload = runner.download_playlist(list_id)
+    else
+      status, payload = runner.download_video(uri.to_s)
+    end
+
+    return error(payload) if status == :error
+
+    count = TelegramSender.new(@bot, @chat_id).send_audios_from(payload[:dir])
+    success(count, payload[:skipped])
+  end
+
+  private
+
+  def error(msg)
+    @bot.api.send_message(chat_id: @chat_id, text: msg)
+  end
+
+  def success(count, skipped)
+    msg = "Готово: #{count} трек(ов) отправлено."
+    msg << " Пропущено: #{skipped}." if skipped > 0
+    @bot.api.send_message(chat_id: @chat_id, text: msg)
+  end
+end
+
+# ----------------------------
+# 7. Запуск бота
+# ----------------------------
 Telegram::Bot::Client.run(TOKEN) do |bot|
   bot.listen do |message|
     next unless message.is_a?(Telegram::Bot::Types::Message)
-    chat_id = message.chat.id
-    tmp_dir = File.join(Dir.home, "Desktop/youtube-mp3-2/tmp-#{SecureRandom.hex(4)}")
 
-    bot.api.send_message(chat_id: chat_id, text: "Скачиваю аудио, подождите…")
-    status, payload = Downloader.new(message.text, tmp_dir).call
-    if status == :error
-      bot.api.send_message(chat_id: chat_id, text: payload)
-      FileUtils.rm_rf(tmp_dir)
-      next
-    end
-    count = Sender.new(bot, chat_id, payload).call
-    bot.api.send_message(chat_id: chat_id, text: count > 0 ? "Готово: #{count} трек(ов) отправлено." : "Не удалось найти MP3 файлы.")
+    bot.api.send_message(chat_id: message.chat.id, text: "Скачиваю аудио, подождите…")
+    DownloadAndSendService.new(bot, message.chat.id, message.text).call
   end
 end
-
-
-# chat_id = nil
-
-# class OneFileDownloader
-#   initialize(message)
-#     @message = message
-#   end
-
-#   def handle_video
-#     playlist_id = url.split("?list=")[1].split("&")[0]
-#     cmd = ["yt-dlp", "--extract-audio", "--audio-format", "mp3", "--yes-playlist", "-o", "#{TMP_FOLDER}%(title)s.%(ext)s", "https://youtube.com/playlist?list=#{playlist_id}".strip]
-#     puts "Running: #{cmd.join(' ')}"
-#     stdout_str, stderr_str, status = Open3.capture3(*cmd)
-#   end
-# end
-
-
-# class Downloader
-#   def initialize(message, bot)
-#     @message = message
-#     @bot = bot
-#   end
-
-#   def handle_message
-#     if @message.include?("youtube") && @message.include?("playlist") && @message.split(" ").size
-#       PlayListDownloader.new(@message, @bot).handle_playlist
-#     elsif message.include?("youtube") && message.split(" ").size
-#       OneFileDownloader.new(@message, @bot).handle_video
-#     else
-#       bot.api.send_message(chat_id: chat_id, text: "Пожалуйста, отправьте правильную ссылку на плейлист или на видео")
-#     end
-#   end
-# end
-
-
-# abort 'TELEGRAM_TOKEN is not set' unless TOKEN
-
-# def download_audio(url, chat_id)
-#   filename = "audio_#{SecureRandom.hex(4)}.mp3"
-#   cmd = ["yt-dlp", "--extract-audio", "--audio-format", "mp3", "-o", filename, url]
-
-#   puts "Running: #{cmd.join(' ')}"
-#   stdout_str, stderr_str, status = Open3.capture3(*cmd)
-
-#   unless status.success?
-#     puts "Download failed: #{stderr_str}"
-#     return [nil, "Ошибка загрузки: #{stderr_str}"]
-#   end
-
-#   if File.exist?(filename)
-#     [filename, nil]
-#   else
-#     [nil, "Файл не найден после загрузки"]
-#   end
-# end
-
-# class FileSender
-#   def initialize(bot, url)
-#     @bot = bot
-#     @url = url
-#     @tmp_foulder = "~/Desktop/youtube-mp3-2/tmp#{SecureRandom.hex(4)}/"
-#     @expanded_path = File.expand_path(@tmp_foulder)
-#   end
-
-#   if Dir.exist?(@expanded_path)
-#     Dir.foreach(@expanded_path) do |filename|
-#       next if filename == "." || filename == ".." # Skip . and ..
-        
-#       begin
-#         @bot.api.send_audio(chat_id: chat_id, audio: Faraday::UploadIO.new(filename, 'audio/mpeg'))      
-#       rescue
-#         @bot.api.send_message(chat_id: chat_id, text: "Произошла ошибка")
-#       ensure
-#         FileUtils.rm_f(filename)
-#       end
-#     end
-#   else
-#     puts "Directory does not exist: #{expanded_path}"
-#   end
-# end
-
-# # Telegram::Bot::Client.run(TOKEN) do |bot|
-# #   bot.listen do |message|
-# #     next unless message.is_a?(Telegram::Bot::Types::Message)
-# #     chat_id = message.chat.id
-# #     text = message.text&.strip
-# #     Downloader.new(text, bot)
-# #   end
-# #   # bot.listen do |message|
-# #   #   next unless message.is_a?(Telegram::Bot::Types::Message)
-# #   #   chat_id = message.chat.id
-# #   #   text = message.text&.strip
-
-# #   #   if text&.match?(%r{^(https?://)?(www\.)?(youtube\.com/watch\?v=|youtu\.be/)[\w-]+}) || text&.include?('playlist?list=')
-# #   #     bot.api.send_message(chat_id: chat_id, text: "🔄 Загружаю аудио...")
-
-# #   #     filename, error = download_audio(text, chat_id)
-
-# #   #     if error
-# #   #       bot.api.send_message(chat_id: chat_id, text: error)
-# #   #     else
-# #   #       bot.api.send_audio(chat_id: chat_id, audio: Faraday::UploadIO.new(filename, 'audio/mpeg'))
-# #   #       FileUtils.rm_f(filename)
-# #   #     end
-# #   #   else
-# #   #     bot.api.send_message(chat_id: chat_id, text: "❗ Пожалуйста, отправьте ссылку на YouTube видео или плейлист.")
-# #   #   end
-# #   # end
-# # end
