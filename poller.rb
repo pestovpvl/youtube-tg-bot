@@ -8,8 +8,60 @@ require 'dotenv/load'
 require 'uri'
 require 'cgi'
 require 'tempfile'
+require 'pry'
+require 'ffmpeg'
+require 'streamio-ffmpeg'
 
 TOKEN = ENV['TELEGRAM_TOKEN'] or abort 'TELEGRAM_TOKEN is not set'
+
+class TelegramLimtAdjuster
+  def initialize(file, bot, chat_id)
+    @file = file
+    @bot = bot
+    @chat_id = chat_id
+  end
+
+  def call
+    mediaConverter = FFMPEG::Movie.new(@file)
+    if mediaConverter.size > 51276224
+      orig_file_path = @file.split("/")[0..2].join("/") + "/"
+      orig_file_name = @file.split("/")[3..4].join("/")
+      old_file_name = orig_file_path + "old__" + orig_file_name
+
+      File.rename(@file, old_file_name)
+
+      output_file_path = orig_file_path + orig_file_name
+      duration = mediaConverter.duration
+      
+      target_file_size_bytes = 51276224
+      target_bitrate_bps = (target_file_size_bytes * 8) / duration
+      target_bitrate_kbps = target_bitrate_bps / 1000
+
+      options = {
+        audio_codec: 'libmp3lame',
+        audio_bitrate: target_bitrate_kbps, # Bitrate in kilobits per second (kb/s)
+        audio_sample_rate: 44100 # Sample rate in Hz
+      }
+
+      @bot.api.send_message(chat_id: @chat_id, text: "🤔 Кажется, это видео довольно длинное...")
+      @bot.api.send_message(chat_id: @chat_id, text: "💡 Я сделаю звук более низкого качества, чтобы Телеграм разрешил отправить его тебе!")
+      progress_message = @bot.api.send_message(chat_id: @chat_id, text: "Прогресс: 0%")
+      # Transcode the file.
+      last_progress = -1
+      FFMPEG::Movie.new(old_file_name).transcode(output_file_path, options) do |progress|
+        percent = (progress * 100).round(1) rescue 0
+        if percent % 5 == 0 && percent != last_progress
+          @bot.api.edit_message_text(
+            chat_id: @chat_id,
+            message_id: progress_message.message_id,
+            text: "Прогресс: #{percent}%"
+          )
+          last_progress = percent
+        end
+      end
+    end
+  end
+end
 
 class Downloader
   def initialize(bot, chat_id)
@@ -72,9 +124,10 @@ class Downloader
       status, payload = status_and_payload
       files = Dir.glob("./downloads/#{tmp_dir}/*.mp3")
       file_path = files.first
+
+      TelegramLimtAdjuster.new(file_path, bot, chat_id).call
       title = File.basename(file_path, '.mp3')
       io = Faraday::UploadIO.new(file_path, 'audio/mpeg', "#{title}.mp3")
-        
 
       if status == :ok
         bot.api.send_audio(
@@ -166,7 +219,9 @@ Telegram::Bot::Client.run(TOKEN) do |bot|
 
     case (kind = UrlParser.call(message.text))
     when :video, :playlist
-      responder.send(:text, "✅ Получена ссылка на #{kind}")
+      responder.send(:text, "✅ Ссылка на #{kind} получена. ⏬ Начинаю скачивание...")
+      responder.send(:text, "Я отправлю файл, как только он будет готов.")
+      
       links = ArrOfLinksGenerator.call(message.text)
       downloader.call(links)
     when :error
