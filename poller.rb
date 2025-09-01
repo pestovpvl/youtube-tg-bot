@@ -20,7 +20,25 @@ class Downloader
     links.each do |link|
       begin
         tmp_dir = "tmp-#{SecureRandom.hex(4)}"
-        send_audio(@bot, @chat_id, tmp_dir, self.run(%W[yt-dlp -x --audio-format mp3 -o downloads/#{tmp_dir}/%(title)s.%(ext)s #{link}]))
+        # Include extractor args to force Android client to avoid SABR streaming issues on YouTube
+        send_audio(
+          @bot,
+          @chat_id,
+          tmp_dir,
+          self.run(
+            %W[
+              yt-dlp
+              --extractor-args
+              youtube:player_client=android
+              -x
+              --audio-format
+              mp3
+              -o
+              downloads/#{tmp_dir}/%(title)s.%(ext)s
+              #{link}
+            ]
+          )
+        )
       ensure
         # remove the directory.
         begin 
