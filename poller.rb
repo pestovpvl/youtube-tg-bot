@@ -47,18 +47,24 @@ class TelegramLimtAdjuster
       @bot.api.send_message(chat_id: @chat_id, text: "💡 Я сделаю звук более низкого качества, чтобы Телеграм разрешил отправить его тебе!")
       progress_message = @bot.api.send_message(chat_id: @chat_id, text: "Прогресс: 0%")
       # Transcode the file.
-      last_progress = -1
-      FFMPEG::Movie.new(old_file_name).transcode(output_file_path, options) do |progress|
-        percent = (progress * 100).round(1) rescue 0
-        if percent % 5 == 0 && percent != last_progress
-          @bot.api.edit_message_text(
-            chat_id: @chat_id,
-            message_id: progress_message.message_id,
-            text: "Прогресс: #{percent}%"
-          )
-          last_progress = percent
+      last_text = nil
+        FFMPEG::Movie.new(old_file_name).transcode(output_file_path, options) do |progress|
+          percent = (progress * 100).round(1) rescue 0
+          total_bars = 10
+          filled_bars = (percent / (100.0 / total_bars)).round
+          bar = "🟩" * filled_bars + "⬜" * (total_bars - filled_bars)
+          
+          text = "Прогресс: #{bar} #{percent}%"
+          
+          if text != last_text
+            @bot.api.edit_message_text(
+              chat_id: @chat_id,
+              message_id: progress_message.message_id,
+              text: text
+            )
+            last_text = text
+          end
         end
-      end
     end
   end
 end
