@@ -8,7 +8,7 @@ require 'dotenv/load'
 require 'uri'
 require 'cgi'
 require 'tempfile'
-require 'pry'
+require 'pry' if ENV['DEV']
 require 'ffmpeg'
 require 'streamio-ffmpeg'
 
