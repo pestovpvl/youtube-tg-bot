@@ -10,7 +10,7 @@ WORKDIR /app
 
 # Install gems
 COPY Gemfile ./
-RUN bundle install
+RUN bundle install --without development test
 
 # Copy application code
 COPY . .
