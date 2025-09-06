@@ -2,3 +2,5 @@
 /.env
 /downloads
 .env.example
+/tmp
+Gemfile.lock
