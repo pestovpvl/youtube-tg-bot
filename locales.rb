@@ -2,18 +2,26 @@
 
 LOCALES = {
   'en' => {
-    start:    "Send me a YouTube video/playlist link, I'll return MP3.",
-    received: "Got the link. Preparing MP3… This may take a while.",
-    failed:   "Could not fetch items. Please check the link.",
-    processing: ->(idx, total, url) { "Processing #{idx}/#{total}: #{url}" },
-    done:     "Done ✅"
+    start:         "Send me a YouTube video/playlist link, I'll return MP3.",
+    received:      "Got the link. Preparing MP3… This may take a while.",
+    failed:        "Could not fetch items. Please check the link.",
+    processing:    ->(idx, total, url) { "Processing #{idx}/#{total}: #{url}" },
+    done:          "Done ✅",
+    share:         "🎉 Share this bot with your friends so they can also download audio from YouTube!",
+    share_button:  "Share the bot",
+    shared_text: "🚀 A fast bot to convert YouTube videos into MP3. 🎧 Just send a link and get audio directly in chat!",
+    share_action_text: "Share the bot link with your friends ⬇️ ⬇️ ⬇️"
   },
   'ru' => {
-    start:    "Пришли ссылку на видео или плейлист YouTube, я верну MP3.",
-    received: "Принял ссылку. Готовлю MP3… Это может занять время.",
-    failed:   "Не удалось получить элементы. Проверь ссылку.",
-    processing: ->(idx, total, url) { "Обработка #{idx}/#{total}: #{url}" },
-    done:     "Готово ✅"
+    start:         "Пришли ссылку на видео или плейлист YouTube, я верну MP3.",
+    received:      "Принял ссылку. Готовлю MP3… Это может занять время.",
+    failed:        "Не удалось получить элементы. Проверь ссылку.",
+    processing:    ->(idx, total, url) { "Обработка #{idx}/#{total}: #{url}" },
+    done:          "Готово ✅",
+    share:         "🎉 Поделитесь этим ботом с друзьями, чтобы они тоже могли скачивать аудио с YouTube!",
+    share_button:  "Поделиться ботом",
+    shared_text: "🚀 Удобный бот для конвертации видео с YouTube в MP3. 🎧 Отправь ссылку — и получи аудио прямо в чат!",
+    share_action_text: "Поделись ссылкой на бота с друзьями ⬇️ ⬇️ ⬇️"
   }
 }
 
