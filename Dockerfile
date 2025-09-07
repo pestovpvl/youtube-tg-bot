@@ -16,4 +16,4 @@ RUN bundle install --without development test
 COPY . .
 
 # Start the bot
-CMD ["ruby", "poller.rb"]
+CMD ["ruby", "bot.rb"]

@@ -5,5 +5,5 @@ services:
     build: .
     env_file:
       - .env
-    command: ruby poller.rb
+    command: ruby bot.rb
     restart: unless-stopped
