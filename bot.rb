@@ -4,7 +4,6 @@ require_relative 'youtube_downloader'
 require_relative 'messenger'
 require_relative 'locales'
 require 'dotenv/load'
-require 'pry'
 
 TOKEN = ENV['TELEGRAM_TOKEN'] or abort 'Set TELEGRAM_TOKEN in .env'
 PROXY = ENV['TG_PROXY']
