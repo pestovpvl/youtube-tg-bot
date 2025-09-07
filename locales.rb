@@ -10,7 +10,9 @@ LOCALES = {
     share:         "🎉 Share this bot with your friends so they can also download audio from YouTube!",
     share_button:  "Share the bot",
     shared_text: "🚀 A fast bot to convert YouTube videos into MP3. 🎧 Just send a link and get audio directly in chat!",
-    share_action_text: "Share the bot link with your friends ⬇️ ⬇️ ⬇️"
+    share_action_text: "Share the bot link with your friends ⬇️ ⬇️ ⬇️",
+    send_failed: "Send failed:",
+    text_share_btn: "Share the bot ↗️"
   },
   'ru' => {
     start:         "Пришли ссылку на видео или плейлист YouTube, я верну MP3.",
@@ -21,7 +23,9 @@ LOCALES = {
     share:         "🎉 Поделитесь этим ботом с друзьями, чтобы они тоже могли скачивать аудио с YouTube!",
     share_button:  "Поделиться ботом",
     shared_text: "🚀 Удобный бот для конвертации видео с YouTube в MP3. 🎧 Отправь ссылку — и получи аудио прямо в чат!",
-    share_action_text: "Поделись ссылкой на бота с друзьями ⬇️ ⬇️ ⬇️"
+    share_action_text: "Поделись ссылкой на бота с друзьями ⬇️ ⬇️ ⬇️",
+    send_failed: "Ошибка отправки:",
+    text_share_btn: "Поделиться ботом ↗️"
   }
 }
 

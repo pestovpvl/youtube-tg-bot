@@ -38,7 +38,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
 
       bot.api.send_message(chat_id:, text: t(message, :done))
       kb = [[
-        Telegram::Bot::Types::InlineKeyboardButton.new(text: 'Share with frends', switch_inline_query: t(message, :shared_text))
+        Telegram::Bot::Types::InlineKeyboardButton.new(text: "#{t(message, :text_share_btn)}", switch_inline_query: t(message, :shared_text))
       ]]
       markup = Telegram::Bot::Types::InlineKeyboardMarkup.new(inline_keyboard: kb)
       bot.api.send_message(chat_id: message.chat.id, text: t(message, :share_action_text), reply_markup: markup)
