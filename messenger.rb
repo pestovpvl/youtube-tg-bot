@@ -1,4 +1,5 @@
 require 'faraday'
+require_relative 'locales'
 
 class Messenger
   def send_audio(api, chat_id, path)

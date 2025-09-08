@@ -4,7 +4,7 @@ require 'securerandom'
 require 'fileutils'
 
 class YouTubeDownloader
-  MAX_PLAYLIST_ITEMS = (ENV['MAX_PLAYLIST_ITEMS'] || 20).to_i
+  MAX_PLAYLIST_ITEMS = (ENV['MAX_PLAYLIST_ITEMS'] || 1000).to_i
   YTDLP = 'yt-dlp'
   COMMON_FLAGS = [
     '--ignore-errors',
