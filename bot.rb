@@ -3,6 +3,7 @@ require 'telegram/bot'
 require_relative 'youtube_downloader'
 require_relative 'messenger'
 require_relative 'locales'
+require_relative 'file_worker'
 require 'dotenv/load'
 
 TOKEN = ENV['TELEGRAM_TOKEN'] or abort 'Set TELEGRAM_TOKEN in .env'
@@ -31,9 +32,22 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
       end
 
       urls.each_with_index do |u, idx|
-        bot.api.send_message(chat_id:, text: t(message, :processing, idx + 1, urls.size, u))
+        bot.api.send_message(chat_id:, text: t(message, :processing, idx + 1, urls.size, u)) if urls.size > 1
         files = downloader.download_mp3(u)
-        files.each { |f| messenger.send_audio(bot.api, chat_id, f) }
+        files.each do |f|
+          begin
+            FileWorker.new(f, bot, chat_id, message).compress
+
+            messenger.send_audio(bot.api, chat_id, f)
+          ensure
+            # remove the directory.
+            begin 
+              FileUtils.remove_entry f.split("/")[0...2].join("/") + "/"
+            rescue => e 
+              puts "Dir doesn't exits"
+            end
+          end
+        end
       end
 
       bot.api.send_message(chat_id:, text: t(message, :done))
