@@ -1,6 +1,6 @@
 ## Ignore environment variables file
 /.env
-/downloads
+/downloads/*
 .env.example
 /tmp
 Gemfile.lock
