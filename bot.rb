@@ -18,13 +18,13 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
     text = message.text.to_s.strip
     next if text.empty?
 
-    downloader = YouTubeDownloader.new(bot, chat_id)
-    messenger  = Messenger.new
+    
 
     if text =~ %r{https?://}
       chat_id = message.chat.id
       bot.api.send_message(chat_id:, text: t(message, :received))
-
+      downloader = YouTubeDownloader.new(bot, chat_id)
+      messenger  = Messenger.new
       urls = downloader.urls_from(text)
       if urls.empty?
         bot.api.send_message(chat_id:, text: t(message, :failed))
