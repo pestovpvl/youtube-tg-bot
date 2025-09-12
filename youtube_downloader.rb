@@ -15,8 +15,7 @@ class YouTubeDownloader
     '--no-progress',
     '--extract-audio',
     '--audio-format', 'mp3',
-    '--audio-quality', '0',
-    '--extractor-args', 'youtube:player_client=android'
+    '--audio-quality', '0'
   ]
 
   def urls_from(url)
