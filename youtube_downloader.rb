@@ -4,6 +4,10 @@ require 'securerandom'
 require 'fileutils'
 
 class YouTubeDownloader
+  def initialize(bot, chat_id)
+    @bot = bot
+    @chat_id = chat_id
+  end
   MAX_PLAYLIST_ITEMS = (ENV['MAX_PLAYLIST_ITEMS'] || 1000).to_i
   YTDLP = 'yt-dlp'
   COMMON_FLAGS = [
@@ -24,6 +28,10 @@ class YouTubeDownloader
     template = File.join(dir, '%(title)s.%(ext)s')
     args = COMMON_FLAGS + ['-o', template, '--no-playlist', url]
     _out, err, ok = run_cmd(YTDLP, *args)
+    if !err.empty? || err.nil?
+      @bot.api.send_message(chat_id: @chat_id, text: err)
+      return
+    end
     warn "yt-dlp failed: #{err}" unless ok
     Dir.glob(File.join(dir, '*.mp3'))
   end
