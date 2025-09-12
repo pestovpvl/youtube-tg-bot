@@ -9,9 +9,6 @@ require 'dotenv/load'
 TOKEN = ENV['TELEGRAM_TOKEN'] or abort 'Set TELEGRAM_TOKEN in .env'
 PROXY = ENV['TG_PROXY']
 
-downloader = YouTubeDownloader.new
-messenger  = Messenger.new
-
 Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
   # determine bot username for sharing link
   me = bot.api.get_me
@@ -20,6 +17,9 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
     next unless message.is_a?(Telegram::Bot::Types::Message)
     text = message.text.to_s.strip
     next if text.empty?
+
+    downloader = YouTubeDownloader.new(bot, chat_id)
+    messenger  = Messenger.new
 
     if text =~ %r{https?://}
       chat_id = message.chat.id
