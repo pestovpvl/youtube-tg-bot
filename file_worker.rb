@@ -12,7 +12,7 @@ class FileWorker
 
   def compress
     mediaConverter = FFMPEG::Movie.new(@file)
-    if mediaConverter.size > 51276224
+    if mediaConverter.size > 41276224
       orig_file_path = @file.split("/")[0...2].join("/") + "/"
       orig_file_name = @file.split("/")[2..4].join("/")
       old_file_name = orig_file_path + "old__" + orig_file_name
@@ -24,11 +24,11 @@ class FileWorker
       
       target_file_size_bytes = 51276224
       target_bitrate_bps = (target_file_size_bytes * 8) / duration
-      target_bitrate_kbps = target_bitrate_bps / 1000
+      target_bitrate_kbps = target_bitrate_bps / 2000
 
       options = {
         audio_codec: 'libmp3lame',
-        audio_bitrate: target_bitrate_kbps, # Bitrate in kilobits per second (kb/s)
+        audio_bitrate: target_bitrate_kbps.to_i, # Bitrate in kilobits per second (kb/s)
         audio_sample_rate: 44100 # Sample rate in Hz
       }
 

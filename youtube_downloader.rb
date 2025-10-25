@@ -17,6 +17,10 @@ class YouTubeDownloader
     '--audio-format', 'mp3',
     '--audio-quality', '0'
   ]
+  DEFAULT_BROWSER = ENV.fetch('YTDLP_BROWSER', 'chrome')
+  FALLBACK_EXTRACTOR_ARGS = [
+    '--extractor-args', 'youtube:player_client=android'
+  ]
 
   def urls_from(url)
     playlist?(url) ? fetch_playlist_video_urls(url) : [url]
@@ -25,13 +29,23 @@ class YouTubeDownloader
   def download_mp3(url)
     dir = tmp_dir
     template = File.join(dir, '%(title)s.%(ext)s')
-    args = COMMON_FLAGS + ['-o', template, '--no-playlist', url]
-    _out, err, ok = run_cmd(YTDLP, *args)
-    if !err.empty? || err.nil?
-      @bot.api.send_message(chat_id: @chat_id, text: err)
-      return
+    args = COMMON_FLAGS + cookie_flags + ['-o', template, '--no-playlist', url]
+    _out, err, status = run_cmd(YTDLP, *args)
+    unless status.success?
+      if http_403?(err)
+        warn 'Retrying yt-dlp download with alternate extractor args due to HTTP 403'
+        attempt_fallbacks(args).each do |fallback_args|
+          _out, err, status = run_cmd(YTDLP, *fallback_args)
+          break if status.success?
+        end
+      end
+
+      unless status.success?
+        warn "yt-dlp failed: #{err}"
+        @bot.api.send_message(chat_id: @chat_id, text: failure_message(err))
+        return
+      end
     end
-    warn "yt-dlp failed: #{err}" unless ok
     Dir.glob(File.join(dir, '*.mp3'))
   end
 
@@ -39,6 +53,38 @@ class YouTubeDownloader
 
   def run_cmd(*cmd)
     Open3.capture3(*cmd)
+  end
+
+  def cookie_flags
+    ['--cookies-from-browser', DEFAULT_BROWSER]
+  end
+
+  def http_403?(output)
+    output&.include?('HTTP Error 403')
+  end
+
+  def attempt_fallbacks(args)
+    [
+      remove_cookie_flags(args) + FALLBACK_EXTRACTOR_ARGS,
+      args + ['--extractor-args', 'youtube:player_client=ios']
+    ]
+  end
+
+  def remove_cookie_flags(args)
+    idx = args.index('--cookies-from-browser')
+    return args unless idx
+    pruned = args.dup
+    pruned.slice!(idx, 2)
+    pruned
+  end
+
+  def failure_message(err)
+    return 'yt-dlp failed to download the audio.' if err.nil? || err.empty?
+    if err.include?('Only images are available for download')
+      'YouTube only exposed image formats for this URL. The video might be blocked or require a logged-in session.'
+    else
+      err
+    end
   end
 
   def tmp_dir

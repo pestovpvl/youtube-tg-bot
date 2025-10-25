@@ -3,6 +3,7 @@
 LOCALES = {
   'en' => {
     start:         "Send me a YouTube video/playlist link, I'll return MP3.",
+    files_uploads_issue: "Got the problem while uploads files",
     received:      "Got the link. Preparing MP3… This may take a while.",
     failed:        "Could not fetch items. Please check the link.",
     processing:    ->(idx, total, url) { "Processing #{idx}/#{total}: #{url}" },
@@ -19,6 +20,7 @@ LOCALES = {
   },
   'ru' => {
     start:         "Пришли ссылку на видео или плейлист YouTube, я верну MP3.",
+    files_uploads_issue: "Получил ошибку при попытки загрузки файла",
     received:      "Принял ссылку. Готовлю MP3… Это может занять время.",
     failed:        "Не удалось получить элементы. Проверь ссылку.",
     processing:    ->(idx, total, url) { "Обработка #{idx}/#{total}: #{url}" },
