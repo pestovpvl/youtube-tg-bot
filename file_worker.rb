@@ -24,7 +24,7 @@ class FileWorker
       
       target_file_size_bytes = 51276224
       target_bitrate_bps = (target_file_size_bytes * 8) / duration
-      target_bitrate_kbps = target_bitrate_bps / 2000
+      target_bitrate_kbps = target_bitrate_bps / 1000
 
       options = {
         audio_codec: 'libmp3lame',
