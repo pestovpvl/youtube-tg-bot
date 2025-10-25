@@ -7,5 +7,4 @@ gem 'streamio-ffmpeg'
 group :development do
   gem "rubycritic", require: false
   gem 'pry'
-  gem "httparty"
 end
