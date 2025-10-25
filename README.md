@@ -38,6 +38,13 @@ MAX_PLAYLIST_ITEMS – limit playlist items to avoid spamming (default: 20).
 
 TG_PROXY – optional proxy string (e.g., socks5).
 
+YTDLP_BROWSER – browser profile to pull cookies from (default: `chrome`).
+
+## Troubleshooting
+
+- If yt-dlp reports `HTTP Error 403: Forbidden`, make sure you are logged into YouTube in the browser whose cookies are used (`chrome` by default). The bot will automatically retry the download with alternate player clients, but a valid session may still be required for age- or region-gated videos.
+- If yt-dlp says that only image formats are available, the video is likely blocked for your account or region. Try downloading it manually with `yt-dlp` first to ensure your browser cookies are valid.
+
 ## License
 
 MIT
