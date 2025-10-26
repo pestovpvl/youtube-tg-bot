@@ -40,7 +40,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           begin
             FileWorker.new(f, bot, chat_id, message).compress
 
-            messenger.send_audio(bot.api, chat_id, f)
+            messenger.send_audio(bot.api, chat_id, f, message)
           ensure
             # remove the directory.
             begin 
