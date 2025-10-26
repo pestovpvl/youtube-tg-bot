@@ -34,7 +34,7 @@ class FileWorker
 
       @bot.api.send_message(chat_id: @chat_id, text: "#{t(@message, :long_video_message)}")
       @bot.api.send_message(chat_id: @chat_id, text: "#{t(@message, :lets_convert_message)}")
-      progress_message = @bot.api.send_message(chat_id: @chat_id, text: "#{t(@message, :process)}: 0%")
+      progress_message = @bot.api.send_message(chat_id: @chat_id, text: "#{t(@message, :progress)}: 0%")
       # Transcode the file.
       last_text = nil
         FFMPEG::Movie.new(old_file_name).transcode(output_file_path, options) do |progress|
@@ -43,7 +43,7 @@ class FileWorker
           filled_bars = (percent / (100.0 / total_bars)).round
           bar = "🟩" * filled_bars + "⬜" * (total_bars - filled_bars)
           
-          text = "#{t(@message, :process)} #{bar} #{percent}%"
+          text = "#{t(@message, :progress)} #{bar} #{percent}%"
           
           if text != last_text
             @bot.api.edit_message_text(
