@@ -34,6 +34,8 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
       urls.each_with_index do |u, idx|
         bot.api.send_message(chat_id:, text: t(message, :processing, idx + 1, urls.size, u)) if urls.size > 1
         files = downloader.download_mp3(u)
+        next if files.nil?
+        bot.api.send_message(chat_id: message.chat.id, text: t(message, :start))
         files.each do |f|
           begin
             FileWorker.new(f, bot, chat_id, message).compress
