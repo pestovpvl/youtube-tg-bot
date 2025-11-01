@@ -38,7 +38,7 @@ MAX_PLAYLIST_ITEMS – limit playlist items to avoid spamming (default: 20).
 
 TG_PROXY – optional proxy string (e.g., socks5).
 
-YTDLP_BROWSER – browser profile to pull cookies from (default: `chrome`). Set to `none` (or leave empty) to disable browser cookies.
+YTDLP_BROWSER – browser profile to pull cookies from (default: `chrome` for non-root users). Set to `none` (or leave empty) to disable browser cookies; root users must set it explicitly if they want to use cookies.
 
 ## Troubleshooting
 
