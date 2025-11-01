@@ -17,7 +17,6 @@ class YouTubeDownloader
     '--audio-format', 'mp3',
     '--audio-quality', '0'
   ]
-  DEFAULT_BROWSER = ENV.fetch('YTDLP_BROWSER', 'chrome')
   FALLBACK_EXTRACTOR_ARGS = [
     '--extractor-args', 'youtube:player_client=android'
   ]
@@ -56,7 +55,8 @@ class YouTubeDownloader
   end
 
   def cookie_flags
-    browser = DEFAULT_BROWSER&.strip
+    browser = ENV.fetch('YTDLP_BROWSER', 'chrome')
+    browser = browser&.strip
     return [] if browser.nil? || browser.empty?
 
     normalized = browser.downcase
