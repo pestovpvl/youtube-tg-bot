@@ -57,7 +57,7 @@ class YouTubeDownloader
 
   def cookie_flags
     browser = ENV['YTDLP_BROWSER']&.strip
-    browser = default_browser if browser.nil? || browser.empty?
+    browser = default_browser if browser.to_s.empty?
     return [] unless browser
 
     normalized = browser.downcase
