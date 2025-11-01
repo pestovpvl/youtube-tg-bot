@@ -17,6 +17,7 @@ class YouTubeDownloader
     '--audio-format', 'mp3',
     '--audio-quality', '0'
   ]
+  DEFAULT_BROWSER = 'chrome'
   FALLBACK_EXTRACTOR_ARGS = [
     '--extractor-args', 'youtube:player_client=android'
   ]
@@ -55,9 +56,9 @@ class YouTubeDownloader
   end
 
   def cookie_flags
-    browser = ENV.fetch('YTDLP_BROWSER', 'chrome')
-    browser = browser&.strip
-    return [] if browser.nil? || browser.empty?
+    browser = ENV['YTDLP_BROWSER']&.strip
+    browser = default_browser if browser.nil? || browser.empty?
+    return [] unless browser
 
     normalized = browser.downcase
     return [] if %w[none disable disabled false].include?(normalized)
@@ -121,5 +122,9 @@ class YouTubeDownloader
   def entry_to_url(entry)
     vid = entry['url'] || entry['id']
     vid&.match?(/^https?:\/\//) ? vid : "https://www.youtube.com/watch?v=#{vid}"
+  end
+
+  def default_browser
+    Process.uid.zero? ? nil : DEFAULT_BROWSER
   end
 end
