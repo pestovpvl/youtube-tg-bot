@@ -1,10 +1,10 @@
 #!/usr/bin/env ruby
+require 'dotenv/load'
 require 'telegram/bot'
 require_relative 'youtube_downloader'
 require_relative 'messenger'
 require_relative 'locales'
 require_relative 'file_worker'
-require 'dotenv/load'
 
 TOKEN = ENV['TELEGRAM_TOKEN'] or abort 'Set TELEGRAM_TOKEN in .env'
 PROXY = ENV['TG_PROXY']
