@@ -56,7 +56,13 @@ class YouTubeDownloader
   end
 
   def cookie_flags
-    ['--cookies-from-browser', DEFAULT_BROWSER]
+    browser = DEFAULT_BROWSER&.strip
+    return [] if browser.nil? || browser.empty?
+
+    normalized = browser.downcase
+    return [] if %w[none disable disabled false].include?(normalized)
+
+    ['--cookies-from-browser', browser]
   end
 
   def http_403?(output)
