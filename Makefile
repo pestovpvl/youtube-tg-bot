@@ -21,7 +21,10 @@ test-coverage:
 
 # Run specific test file
 test-file:
-	@if [ -z "$(FILE)" ]; then 		echo "Usage: make test-file FILE=spec/youtube_downloader_spec.rb"; 		exit 1; 	fi
+	@if [ -z "$(FILE)" ]; then \
+		echo "Usage: make test-file FILE=spec/youtube_downloader_spec.rb"; \
+		exit 1; \
+	fi
 	bundle exec rspec $(FILE)
 
 # Run focused tests
