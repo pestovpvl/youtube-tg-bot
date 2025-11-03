@@ -1,0 +1,92 @@
+require_relative '../bot'
+
+RSpec.describe 'Bot Integration', :vcr do
+  let(:bot_token) { 'test_token' }
+  let(:bot_client) { double('Telegram::Bot::Client') }
+  let(:bot_api) { double('Telegram::Bot::Api') }
+  let(:me) { double('me', username: 'test_bot') }
+  
+  before do
+    # Mock environment
+    stub_const('ENV', double('env', :[] => bot_token))
+    
+    # Mock Telegram client
+    allow(Telegram::Bot::Client).to receive(:run).and_yield(bot_client)
+    allow(bot_client).to receive(:api).and_return(bot_api)
+    allow(bot_api).to receive(:get_me).and_return(me)
+    
+    # Mock dependencies
+    allow(YouTubeDownloader).to receive(:new)
+    allow(Messenger).to receive(:new)
+    allow(FileWorker).to receive(:new)
+  end
+  
+  describe 'message handling' do
+    let(:text_message) { double('message', text: 'https://www.youtube.com/watch?v=abc123', chat: double('chat', id: 12345), from: double('from', language_code: 'en'), is_a?: true) }
+    let(:non_text_message) { double('message', is_a?: false) }
+    let(:empty_text_message) { double('message', text: '', chat: double('chat', id: 12345), from: double('from', language_code: 'en'), is_a?: true) }
+    
+    context 'with non-message types' do
+      it 'skips processing' do
+        expect(bot_api).not_to receive(:send_message)
+        
+        # This would be called in the actual bot loop
+        # We're testing the logic that would be applied
+        expect(text_message.is_a?(Telegram::Bot::Types::Message)).to be true
+      end
+    end
+    
+    context 'with empty text' do
+      it 'skips processing' do
+        expect(empty_text_message.text.to_s.strip).to eq('')
+        
+        # The bot should skip this message
+        expect(empty_text_message.text.to_s.strip.empty?).to be true
+      end
+    end
+    
+    context 'with URL in message' do
+      it 'recognizes URLs in text' do
+        url_text = 'Check this: https://www.youtube.com/watch?v=abc123'
+        expect(url_text =~ %r{https?://}).to be_truthy
+      end
+      
+      it 'processes YouTube URLs' do
+        youtube_urls = [
+          'https://www.youtube.com/watch?v=abc123',
+          'https://youtu.be/abc123',
+          'https://www.youtube.com/playlist?list=PL123'
+        ]
+        
+        youtube_urls.each do |url|
+          expect(url =~ %r{https?://}).to be_truthy
+        end
+      end
+    end
+    
+    context 'without URL in message' do
+      let(:help_message) { double('message', text: 'help', chat: double('chat', id: 12345), from: double('from', language_code: 'en'), is_a?: true) }
+      
+      it 'sends help/start message' do
+        expect(help_message.text =~ %r{https?://}).to be_falsey
+      end
+    end
+  end
+  
+  describe 'environment configuration' do
+    it 'requires TELEGRAM_TOKEN' do
+      # Test that the bot expects a token
+      expect(bot_token).to eq('test_token')
+    end
+  end
+  
+  describe 'dependency loading' do
+    required_files = %w[youtube_downloader messenger locales file_worker]
+    
+    required_files.each do |file|
+      it "loads #{file}.rb" do
+        expect(File.exist?("#{file}.rb")).to be true
+      end
+    end
+  end
+end

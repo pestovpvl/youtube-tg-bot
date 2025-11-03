@@ -4,3 +4,8 @@
 .env.example
 /tmp
 Gemfile.lock
+
+/coverage/
+/spec/vcr/
+*.log
+.rspec_status

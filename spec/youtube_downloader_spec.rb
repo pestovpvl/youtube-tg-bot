@@ -1,0 +1,145 @@
+require_relative '../youtube_downloader'
+
+RSpec.describe YouTubeDownloader do
+  let(:bot) { double('bot', api: double('api')) }
+  let(:chat_id) { 12345 }
+  let(:downloader) { described_class.new(bot, chat_id) }
+  
+  describe '#initialize' do
+    it 'sets bot and chat_id' do
+      expect(downloader.instance_variable_get(:@bot)).to eq(bot)
+      expect(downloader.instance_variable_get(:@chat_id)).to eq(chat_id)
+    end
+  end
+  
+  describe '#urls_from' do
+    context 'with playlist URL' do
+      it 'returns array of video URLs for valid playlist' do
+        allow(downloader).to receive(:playlist?).and_return(true)
+        allow(downloader).to receive(:fetch_playlist_video_urls).and_return([
+          'https://www.youtube.com/watch?v=abc123',
+          'https://www.youtube.com/watch?v=def456'
+        ])
+        
+        result = downloader.urls_from('https://www.youtube.com/playlist?list=PL123')
+        expect(result).to contain_exactly(
+          'https://www.youtube.com/watch?v=abc123',
+          'https://www.youtube.com/watch?v=def456'
+        )
+      end
+    end
+    
+    context 'with single video URL' do
+      it 'returns array with single URL' do
+        allow(downloader).to receive(:playlist?).and_return(false)
+        
+        result = downloader.urls_from('https://www.youtube.com/watch?v=abc123')
+        expect(result).to eq(['https://www.youtube.com/watch?v=abc123'])
+      end
+    end
+  end
+  
+  describe '#playlist?' do
+    it 'returns true for playlist URL' do
+      expect(downloader.send(:playlist?, 'https://www.youtube.com/playlist?list=PL123')).to be true
+    end
+    
+    it 'returns true for video with playlist parameter' do
+      expect(downloader.send(:playlist?, 'https://www.youtube.com/watch?v=abc123&list=PL123')).to be true
+    end
+    
+    it 'returns false for single video' do
+      expect(downloader.send(:playlist?, 'https://www.youtube.com/watch?v=abc123')).to be false
+    end
+  end
+  
+  describe '#tmp_dir' do
+    it 'creates a directory under downloads' do
+      allow(FileUtils).to receive(:mkdir_p)
+      allow(SecureRandom).to receive(:hex).with(6).and_return('abc123')
+      
+      result = downloader.send(:tmp_dir)
+      expect(result).to eq('downloads/abc123')
+    end
+  end
+  
+  describe '#cookie_flags' do
+    context 'with YTDLP_BROWSER set' do
+      before { allow(ENV).to receive(:[]).with('YTDLP_BROWSER').and_return('firefox') }
+      
+      it 'returns browser cookie flags' do
+        expect(downloader.send(:cookie_flags)).to eq(['--cookies-from-browser', 'firefox'])
+      end
+    end
+    
+    context 'with YTDLP_BROWSER set to none' do
+      before { allow(ENV).to receive(:[]).with('YTDLP_BROWSER').and_return('none') }
+      
+      it 'returns empty array' do
+        expect(downloader.send(:cookie_flags)).to eq([])
+      end
+    end
+    
+    context 'without YTDLP_BROWSER' do
+      before { allow(ENV).to receive(:[]).with('YTDLP_BROWSER').and_return(nil) }
+      
+      it 'returns default browser flags when not root' do
+        allow(Process).to receive(:uid).and_return(1000)
+        expect(downloader.send(:cookie_flags)).to eq(['--cookies-from-browser', 'chrome'])
+      end
+      
+      it 'returns empty array when root' do
+        allow(Process).to receive(:uid).and_return(0)
+        expect(downloader.send(:cookie_flags)).to eq([])
+      end
+    end
+  end
+  
+  describe '#http_403?' do
+    it 'returns true for HTTP 403 error' do
+      expect(downloader.send(:http_403?, 'HTTP Error 403: Forbidden')).to be true
+    end
+    
+    it 'returns false for other errors' do
+      expect(downloader.send(:http_403?, 'HTTP Error 404: Not Found')).to be false
+    end
+    
+    it 'returns nil for nil input' do
+      expect(downloader.send(:http_403?, nil)).to be_nil
+    end
+  end
+  
+  describe '#failure_message' do
+    it 'returns generic message for nil error' do
+      expect(downloader.send(:failure_message, nil)).to eq('yt-dlp failed to download the audio.')
+    end
+    
+    it 'returns specific message for images only error' do
+      error = 'ERROR: Only images are available for download'
+      result = downloader.send(:failure_message, error)
+      expect(result).to include('YouTube only exposed image formats')
+    end
+    
+    it 'returns original error message for other errors' do
+      error = 'Some other error'
+      expect(downloader.send(:failure_message, error)).to eq(error)
+    end
+  end
+  
+  describe '#entry_to_url' do
+    it 'converts URL entry to URL' do
+      entry = { 'url' => 'https://www.youtube.com/watch?v=abc123' }
+      expect(downloader.send(:entry_to_url, entry)).to eq('https://www.youtube.com/watch?v=abc123')
+    end
+    
+    it 'converts ID entry to URL' do
+      entry = { 'id' => 'abc123' }
+      expect(downloader.send(:entry_to_url, entry)).to eq('https://www.youtube.com/watch?v=abc123')
+    end
+    
+    it 'returns empty YouTube URL for missing url and id' do
+      entry = {}
+      expect(downloader.send(:entry_to_url, entry)).to eq('https://www.youtube.com/watch?v=')
+    end
+  end
+end
