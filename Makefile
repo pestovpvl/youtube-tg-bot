@@ -33,7 +33,11 @@ test-focus:
 
 # Lint code (requires rubocop)
 lint:
-	@if command -v rubocop >/dev/null 2>&1; then 		rubocop; 	else 		echo "RuboCop not installed. Add to Gemfile to enable linting."; 	fi
+	@if command -v rubocop >/dev/null 2>&1; then \
+		rubocop; \
+	else \
+		echo "RuboCop not installed. Add to Gemfile to enable linting."; \
+	fi
 
 # Clean up temporary files
 clean:
