@@ -22,12 +22,13 @@ This directory contains the test suite for the audio-tube-bot.
 ## Test Structure
 
 - `spec/youtube_downloader_spec.rb` - Tests for YouTube downloading functionality
-- `spec/messenger_spec.rb` - Tests for Telegram message sending
-- `spec/file_worker_spec.rb` - Tests for audio file processing
 - `spec/locales_spec.rb` - Tests for internationalization
-- `spec/bot_integration_spec.rb` - Integration tests for the main bot logic
+- `spec/bot_integration_spec.rb.disabled` - Integration tests for the main bot logic (currently disabled)
 - `spec/support/test_helpers.rb` - Shared test utilities
 
+_The following test files are planned for future implementation:_
+- `spec/messenger_spec.rb` - Tests for Telegram message sending
+- `spec/file_worker_spec.rb` - Tests for audio file processing
 ## Coverage
 
 The test suite aims for high coverage of:
