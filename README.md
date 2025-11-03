@@ -1,3 +1,8 @@
+![Ruby](https://img.shields.io/badge/ruby-3.3.5-red.svg)
+![RSpec](https://img.shields.io/badge/tests-34%20passing-brightgreen.svg)
+![Coverage](https://img.shields.io/badge/coverage-88.16%25-green.svg)
+![License](https://img.shields.io/badge/license-MIT-blue.svg)
+
 # Telegram YouTube MP3 Bot
 
 A simple Telegram bot that takes a YouTube video or playlist link and returns MP3 audio files.
