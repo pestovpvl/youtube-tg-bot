@@ -38,9 +38,10 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         bot.api.send_message(chat_id: message.chat.id, text: t(message, :start))
         files.each do |f|
           begin
-            FileWorker.new(f, bot, chat_id, message).compress
-
-            messenger.send_audio(bot.api, chat_id, f, message)
+            prepared_files = FileWorker.new(f, bot, chat_id, message).process
+            prepared_files.each do |prepared_file|
+              messenger.send_audio(bot.api, chat_id, prepared_file, message)
+            end
           ensure
             # remove the directory.
             begin 
