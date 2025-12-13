@@ -4,7 +4,7 @@ require 'open3'
 require_relative 'locales'
 
 class FileWorker
-  MAX_UPLOAD_BYTES = 35 * 1024 * 1024
+  MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 
   def initialize(file, bot, chat_id, message)
     @file = file
