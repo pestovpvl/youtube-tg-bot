@@ -178,4 +178,29 @@ RSpec.describe YouTubeDownloader do
       expect(downloader.send(:entry_to_url, entry)).to eq('https://www.youtube.com/watch?v=')
     end
   end
+
+  describe '#remove_cookie_flags' do
+    it 'removes browser cookies flag' do
+      args = ['--cookies-from-browser', 'chrome', '--foo']
+      expect(downloader.send(:remove_cookie_flags, args)).to eq(['--foo'])
+    end
+
+    it 'removes cookies file flag' do
+      args = ['--cookies', '/tmp/c.txt', '--bar']
+      expect(downloader.send(:remove_cookie_flags, args)).to eq(['--bar'])
+    end
+
+    it 'removes both when present in any order' do
+      args = ['--cookies-from-browser', 'chrome', '--cookies', '/tmp/c.txt', '--baz']
+      expect(downloader.send(:remove_cookie_flags, args)).to eq(['--baz'])
+
+      args2 = ['--cookies', '/tmp/c.txt', '--cookies-from-browser', 'chrome', '--baz']
+      expect(downloader.send(:remove_cookie_flags, args2)).to eq(['--baz'])
+    end
+
+    it 'keeps args untouched when none present' do
+      args = ['--foo', 'bar']
+      expect(downloader.send(:remove_cookie_flags, args)).to eq(args)
+    end
+  end
 end
