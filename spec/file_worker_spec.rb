@@ -202,4 +202,21 @@ RSpec.describe FileWorker do
       expect { worker.send(:send_chunking_notice, 3) }.not_to raise_error
     end
   end
+
+  describe '#segment_outputs' do
+    it 'returns matching files when names include glob characters' do
+      Dir.mktmpdir do |dir|
+        pattern = File.join(dir, 'LUMEN [FULL HD]_part_%02d.mp3')
+        first_part = pattern.sub('%02d', '00')
+        second_part = pattern.sub('%02d', '01')
+        File.write(first_part, 'part 1')
+        File.write(second_part, 'part 2')
+
+        worker = FileWorker.new('dummy', bot, 123, message)
+        result = worker.send(:segment_outputs, pattern)
+
+        expect(result).to eq([second_part, first_part])
+      end
+    end
+  end
 end
