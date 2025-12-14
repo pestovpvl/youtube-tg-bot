@@ -32,15 +32,15 @@ RSpec.describe FileWorker do
         allow(File).to receive(:size) do |path|
           case path
           when file
-            40 * 1024 * 1024
+            120 * 1024 * 1024
           when /part_00\.m4a$/
-            25 * 1024 * 1024
+            70 * 1024 * 1024
           when /part_01\.m4a$/
-            10 * 1024 * 1024
+            40 * 1024 * 1024
           when /part_00_part_00\.m4a$/
-            12 * 1024 * 1024
+            35 * 1024 * 1024
           when /part_00_part_01\.m4a$/
-            12 * 1024 * 1024
+            34 * 1024 * 1024
           else
             original_size.call(path)
           end
@@ -73,6 +73,8 @@ RSpec.describe FileWorker do
           ['', '', status_success]
         end
 
+        expect(api).to receive(:send_message).with(hash_including(text: /split it into 3 parts/))
+
         worker = FileWorker.new(file, bot, 123, message)
         result = worker.process
 
@@ -92,7 +94,7 @@ RSpec.describe FileWorker do
         file = File.join(dir, 'audio.mp3')
         File.write(file, 'data')
 
-        allow(File).to receive(:size).with(file).and_return(40 * 1024 * 1024)
+        allow(File).to receive(:size).with(file).and_return(60 * 1024 * 1024)
         allow(FFMPEG::Movie).to receive(:new).with(file).and_return(instance_double(FFMPEG::Movie, duration: 50))
         allow(Open3).to receive(:capture3).and_return(['', '', status_failure])
 
@@ -107,7 +109,7 @@ RSpec.describe FileWorker do
         file = File.join(dir, 'audio.mp3')
         File.write(file, 'data')
 
-        allow(File).to receive(:size).with(file).and_return(40 * 1024 * 1024)
+        allow(File).to receive(:size).with(file).and_return(60 * 1024 * 1024)
         allow(FFMPEG::Movie).to receive(:new).with(file).and_return(instance_double(FFMPEG::Movie, duration: 50))
         allow(Open3).to receive(:capture3).and_return(['', '', status_success])
 
@@ -123,7 +125,7 @@ RSpec.describe FileWorker do
         File.write(file, 'data')
 
         allow(File).to receive(:size).and_call_original
-        allow(File).to receive(:size).with(file).and_return(40 * 1024 * 1024)
+        allow(File).to receive(:size).with(file).and_return(60 * 1024 * 1024)
         allow(File).to receive(:size).with(/part_00\.mp3$/).and_return(25 * 1024 * 1024)
 
         allow(FFMPEG::Movie).to receive(:new) do |path|
@@ -153,7 +155,7 @@ RSpec.describe FileWorker do
         File.write(file, 'data')
 
         allow(File).to receive(:size).and_call_original
-        allow(File).to receive(:size).with(file).and_return(40 * 1024 * 1024)
+        allow(File).to receive(:size).with(file).and_return(60 * 1024 * 1024)
         allow(File).to receive(:size).with(/part_00\.mp3$/).and_return(10 * 1024 * 1024)
 
         allow(FFMPEG::Movie).to receive(:new) do |path|

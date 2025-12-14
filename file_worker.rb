@@ -5,8 +5,8 @@ require 'fileutils'
 require_relative 'locales'
 
 class FileWorker
-  # Telegram Bot API accepts audio uploads up to ~50MB.
-  MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+  # Telegram Bot API lists audio upload limit as 50MB (decimal). Use a small margin to avoid edge rejections.
+  MAX_UPLOAD_BYTES = 48 * 1024 * 1024
 
   def initialize(file, bot, chat_id, message)
     @file = file
@@ -67,6 +67,7 @@ class FileWorker
     File.exist?(file) ? [file] : []
   end
 
+  # Notify user that a file will be split into multiple parts.
   def send_chunking_notice(parts)
     @bot.api.send_message(chat_id: @chat_id, text: t(@message, :splitting_audio, parts))
   rescue => e
