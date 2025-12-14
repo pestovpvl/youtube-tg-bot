@@ -21,7 +21,7 @@ class FileWorker
 
   private
 
-  def split_if_needed(file)
+  def split_if_needed(file, notify: true)
     size = File.size(file)
     return [file] if size <= MAX_UPLOAD_BYTES
 
@@ -32,7 +32,7 @@ class FileWorker
     parts = (size.to_f / MAX_UPLOAD_BYTES).ceil
     return [file] if parts <= 1
 
-    send_chunking_notice(parts)
+    send_chunking_notice(parts) if notify
 
     segment_time = [(duration / parts.to_f).ceil, 1].max
     output_pattern = File.join(File.dirname(file), "#{File.basename(file, '.mp3')}_part_%02d.mp3")
@@ -53,7 +53,19 @@ class FileWorker
 
     parts_files = Dir[output_pattern.gsub('%02d', '*')].sort.reverse
     File.delete(file) rescue nil
-    parts_files.empty? ? [file] : parts_files
+    return [file] if parts_files.empty?
+
+    parts_files.flat_map do |part_file|
+      next part_file if File.size(part_file) <= MAX_UPLOAD_BYTES
+
+      part_duration = FFMPEG::Movie.new(part_file).duration
+      if part_duration.to_f <= 1
+        warn "Cannot split #{part_file} below size limit; duration too short."
+        part_file
+      else
+        split_if_needed(part_file, notify: false)
+      end
+    end
   rescue => e
     warn "Splitting failed: #{e}"
     [file]
