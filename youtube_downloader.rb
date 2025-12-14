@@ -83,10 +83,13 @@ class YouTubeDownloader
   end
 
   def remove_cookie_flags(args)
-    idx = args.index('--cookies-from-browser')
-    return args unless idx
     pruned = args.dup
-    pruned.slice!(idx, 2)
+    browser_idx = pruned.index('--cookies-from-browser')
+    pruned.slice!(browser_idx, 2) if browser_idx
+
+    file_idx = pruned.index('--cookies')
+    pruned.slice!(file_idx, 2) if file_idx
+
     pruned
   end
 
