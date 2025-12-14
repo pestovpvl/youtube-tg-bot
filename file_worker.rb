@@ -1,10 +1,11 @@
 require 'streamio-ffmpeg'
 require 'telegram/bot'
 require 'open3'
+require 'fileutils'
 require_relative 'locales'
 
 class FileWorker
-  MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+  MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 
   def initialize(file, bot, chat_id, message)
     @file = file
@@ -21,10 +22,12 @@ class FileWorker
 
   def split_if_needed(file, notify: true)
     size = File.size(file)
+
     return [file] if size <= MAX_UPLOAD_BYTES
 
     media_info = FFMPEG::Movie.new(file)
     duration = media_info.duration
+
     return [file] if duration.to_f <= 0
 
     parts = (size.to_f / MAX_UPLOAD_BYTES).ceil
@@ -35,12 +38,11 @@ class FileWorker
     segment_time = [(duration / parts.to_f).ceil, 1].max
     output_pattern = build_output_pattern(file)
 
-    unless segment_file(file, segment_time, output_pattern)
+    parts_files = try_segment(file, segment_time, output_pattern)
+    if parts_files.empty?
+      warn "Segmentation produced no parts for #{file}, returning original." if File.exist?(file)
       return File.exist?(file) ? [file] : []
     end
-
-    parts_files = Dir[output_pattern.gsub('%02d', '*')].sort.reverse
-    return File.exist?(file) ? [file] : [] if parts_files.empty?
 
     begin
       File.delete(file)
@@ -93,5 +95,62 @@ class FileWorker
     end
 
     true
+  end
+
+  def segment_outputs(output_pattern)
+    dir = File.dirname(output_pattern)
+    ext = File.extname(output_pattern)
+    basename_with_placeholder = File.basename(output_pattern, ext)
+    escaped_base = Regexp.escape(basename_with_placeholder).gsub('%02d', '\\d+')
+    regex = /\A#{escaped_base}#{Regexp.escape(ext)}\z/
+
+    Dir.children(dir)
+       .grep(regex)
+       .map { |name| File.join(dir, name) }
+       .sort
+       .reverse
+  rescue Errno::ENOENT
+    []
+  end
+
+  def segment_file_reencode(file, segment_time, output_pattern)
+    _out, err, status = Open3.capture3(
+      FFMPEG.ffmpeg_binary, '-y', '-i', file,
+      '-f', 'segment',
+      '-segment_time', segment_time.to_s,
+      '-reset_timestamps', '1',
+      '-vn',
+      '-acodec', 'libmp3lame',
+      '-b:a', '128k',
+      '-ar', '44100',
+      '-ac', '2',
+      output_pattern
+    )
+
+    unless status.success?
+      warn "Segmenting with re-encode failed: #{err}"
+      return false
+    end
+
+    true
+  end
+
+  def try_segment(file, segment_time, output_pattern)
+    parts_files = []
+
+    if segment_file(file, segment_time, output_pattern)
+      parts_files = segment_outputs(output_pattern)
+    end
+
+    return parts_files unless parts_files.empty?
+
+    warn "No parts created with stream copy for #{file}, retrying with re-encode."
+    segment_outputs(output_pattern).each { |f| FileUtils.rm_f(f) }
+
+    if segment_file_reencode(file, segment_time, output_pattern)
+      parts_files = segment_outputs(output_pattern)
+    end
+
+    parts_files
   end
 end
