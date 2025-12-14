@@ -28,35 +28,32 @@ RSpec.describe FileWorker do
         file = File.join(dir, 'audio.m4a')
         File.write(file, 'data')
 
-        original_size = File.method(:size)
-        allow(File).to receive(:size) do |path|
+        allow(File).to receive(:size).and_wrap_original do |m, path|
           case path
           when file
             120 * 1024 * 1024
-          when /part_00\.m4a$/
-            70 * 1024 * 1024
-          when /part_01\.m4a$/
-            40 * 1024 * 1024
           when /part_00_part_00\.m4a$/
             35 * 1024 * 1024
           when /part_00_part_01\.m4a$/
             34 * 1024 * 1024
+          when /part_00\.m4a$/
+            70 * 1024 * 1024
+          when /part_01\.m4a$/
+            40 * 1024 * 1024
           else
-            original_size.call(path)
+            m.call(path)
           end
         end
 
         allow(FFMPEG::Movie).to receive(:new) do |path|
           duration =
             case path
-            when file
-              100
-            when /part_00\.m4a$/
-              50
-            when /part_01\.m4a$/
-              30
-            else
-              10
+            when file then 100
+            when /part_00_part_00\.m4a$/ then 10
+            when /part_00_part_01\.m4a$/ then 10
+            when /part_00\.m4a$/ then 50
+            when /part_01\.m4a$/ then 30
+            else 10
             end
 
           instance_double(FFMPEG::Movie, duration: duration)
@@ -126,7 +123,7 @@ RSpec.describe FileWorker do
 
         allow(File).to receive(:size).and_call_original
         allow(File).to receive(:size).with(file).and_return(60 * 1024 * 1024)
-        allow(File).to receive(:size).with(/part_00\.mp3$/).and_return(25 * 1024 * 1024)
+        allow(File).to receive(:size).with(/part_00\.mp3$/).and_return(60 * 1024 * 1024)
 
         allow(FFMPEG::Movie).to receive(:new) do |path|
           duration = path == file ? 60 : 0.5
@@ -206,7 +203,7 @@ RSpec.describe FileWorker do
   end
 
   describe '#segment_outputs' do
-    it 'returns matching files when names include glob characters' do
+    it 'returns matching files when names include square brackets' do
       Dir.mktmpdir do |dir|
         pattern = File.join(dir, 'LUMEN [FULL HD]_part_%02d.mp3')
         first_part = pattern.sub('%02d', '00')
