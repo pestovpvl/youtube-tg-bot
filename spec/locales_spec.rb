@@ -102,12 +102,22 @@ RSpec.describe 'locales' do
       required_keys = [
         :start, :files_uploads_issue, :received, :failed, :processing,
         :progress, :done, :long_video_message, :lets_convert_message,
-        :share, :share_button, :shared_text, :share_action_text,
+        :splitting_audio, :share, :share_button, :shared_text, :share_action_text,
         :send_failed, :text_share_btn
       ]
       
       en_keys = LOCALES['en'].keys.sort
       expect(en_keys).to contain_exactly(*required_keys)
+    end
+  end
+
+  describe 'splitting_audio proc' do
+    it 'renders English text with part count' do
+      expect(t(english_message, :splitting_audio, 3)).to eq("The audio is huge. I’ll split it into 3 parts (starting from the end) and send them one by one.")
+    end
+
+    it 'renders Russian text with part count' do
+      expect(t(russian_message, :splitting_audio, 2)).to eq("Аудио слишком большое. Разделю его на 2 частей (буду отправлять с конца) и отправлю по очереди.")
     end
   end
 end

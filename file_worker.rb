@@ -25,8 +25,8 @@ class FileWorker
     size = File.size(file)
     return [file] if size <= MAX_UPLOAD_BYTES
 
-    media_converter = FFMPEG::Movie.new(file)
-    duration = media_converter.duration
+    media_info = FFMPEG::Movie.new(file)
+    duration = media_info.duration
     return [file] if duration.to_f <= 0
 
     parts = (size.to_f / MAX_UPLOAD_BYTES).ceil
@@ -35,25 +35,16 @@ class FileWorker
     send_chunking_notice(parts) if notify
 
     segment_time = [(duration / parts.to_f).ceil, 1].max
-    output_pattern = File.join(File.dirname(file), "#{File.basename(file, '.mp3')}_part_%02d.mp3")
+    output_pattern = build_output_pattern(file)
 
-    _out, err, status = Open3.capture3(
-      FFMPEG.ffmpeg_binary, '-y', '-i', file,
-      '-f', 'segment',
-      '-segment_time', segment_time.to_s,
-      '-reset_timestamps', '1',
-      '-c', 'copy',
-      output_pattern
-    )
-
-    unless status.success?
-      warn "Segmenting failed: #{err}"
-      return [file]
+    unless segment_file(file, segment_time, output_pattern)
+      return File.exist?(file) ? [file] : []
     end
 
     parts_files = Dir[output_pattern.gsub('%02d', '*')].sort.reverse
+    return File.exist?(file) ? [file] : [] if parts_files.empty?
+
     File.delete(file) rescue nil
-    return [file] if parts_files.empty?
 
     parts_files.flat_map do |part_file|
       next part_file if File.size(part_file) <= MAX_UPLOAD_BYTES
@@ -68,12 +59,37 @@ class FileWorker
     end
   rescue => e
     warn "Splitting failed: #{e}"
-    [file]
+    File.exist?(file) ? [file] : []
   end
 
   def send_chunking_notice(parts)
     @bot.api.send_message(chat_id: @chat_id, text: t(@message, :splitting_audio, parts))
   rescue => e
     warn "Cannot send chunking notice: #{e}"
+  end
+
+  def build_output_pattern(file)
+    ext = File.extname(file)
+    base = ext.empty? ? File.basename(file) : File.basename(file, ext)
+    chosen_ext = ext.empty? ? '.mp3' : ext
+    File.join(File.dirname(file), "#{base}_part_%02d#{chosen_ext}")
+  end
+
+  def segment_file(file, segment_time, output_pattern)
+    _out, err, status = Open3.capture3(
+      FFMPEG.ffmpeg_binary, '-y', '-i', file,
+      '-f', 'segment',
+      '-segment_time', segment_time.to_s,
+      '-reset_timestamps', '1',
+      '-c', 'copy',
+      output_pattern
+    )
+
+    unless status.success?
+      warn "Segmenting failed: #{err}"
+      return false
+    end
+
+    true
   end
 end
