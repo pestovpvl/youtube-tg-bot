@@ -5,7 +5,8 @@ require 'fileutils'
 require_relative 'locales'
 
 class FileWorker
-  MAX_UPLOAD_BYTES = 15 * 1024 * 1024
+  # Telegram Bot API accepts audio uploads up to ~50MB.
+  MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 
   def initialize(file, bot, chat_id, message)
     @file = file

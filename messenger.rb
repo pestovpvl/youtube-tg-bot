@@ -7,6 +7,7 @@ class Messenger
     title = File.basename(path, '.mp3')
     size = File.size(path)
     if size > FileWorker::MAX_UPLOAD_BYTES
+      # Defensive: splitting can fail or still leave an oversized part, so fall back to document upload.
       warn "File too large for audio send (#{size} bytes), sending as document: #{path}"
       return send_as_document(api, chat_id, path, title, message)
     end
