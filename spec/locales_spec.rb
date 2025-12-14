@@ -117,7 +117,7 @@ RSpec.describe 'locales' do
     end
 
     it 'renders Russian text with part count' do
-      expect(t(russian_message, :splitting_audio, 2)).to eq("Аудио слишком большое. Разделю его на 2 частей (буду отправлять с конца) и отправлю по очереди.")
+      expect(t(russian_message, :splitting_audio, 2)).to eq("Аудио слишком большое. Разделю его на 2 части (буду отправлять с конца) и отправлю по очереди.")
     end
   end
 end

@@ -17,8 +17,6 @@ class FileWorker
     split_if_needed(@file)
   end
 
-  alias compress process
-
   private
 
   def split_if_needed(file, notify: true)
@@ -44,7 +42,11 @@ class FileWorker
     parts_files = Dir[output_pattern.gsub('%02d', '*')].sort.reverse
     return File.exist?(file) ? [file] : [] if parts_files.empty?
 
-    File.delete(file) rescue nil
+    begin
+      File.delete(file)
+    rescue => e
+      warn "Failed to delete original file #{file}: #{e}"
+    end
 
     parts_files.flat_map do |part_file|
       next part_file if File.size(part_file) <= MAX_UPLOAD_BYTES
