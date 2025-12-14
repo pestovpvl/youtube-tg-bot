@@ -1,8 +1,13 @@
 require 'streamio-ffmpeg'
 require 'telegram/bot'
+require 'open3'
+require 'fileutils'
 require_relative 'locales'
 
 class FileWorker
+  # Telegram Bot API lists audio upload limit as 50MB (decimal). Use a small margin to avoid edge rejections.
+  MAX_UPLOAD_BYTES = 48 * 1024 * 1024
+
   def initialize(file, bot, chat_id, message)
     @file = file
     @bot = bot
@@ -10,50 +15,146 @@ class FileWorker
     @message = message
   end
 
-  def compress
-    mediaConverter = FFMPEG::Movie.new(@file)
-    if mediaConverter.size > 41276224
-      orig_file_path = @file.split("/")[0...2].join("/") + "/"
-      orig_file_name = @file.split("/")[2..4].join("/")
-      old_file_name = orig_file_path + "old__" + orig_file_name
+  def process
+    split_if_needed(@file)
+  end
 
-      File.rename(@file, old_file_name)
+  private
 
-      output_file_path = orig_file_path + orig_file_name
-      duration = mediaConverter.duration
-      
-      target_file_size_bytes = 51276224
-      target_bitrate_bps = (target_file_size_bytes * 8) / duration
-      target_bitrate_kbps = target_bitrate_bps / 1000
+  def split_if_needed(file, notify: true)
+    size = File.size(file)
 
-      options = {
-        audio_codec: 'libmp3lame',
-        audio_bitrate: target_bitrate_kbps.to_i, # Bitrate in kilobits per second (kb/s)
-        audio_sample_rate: 44100 # Sample rate in Hz
-      }
+    return [file] if size <= MAX_UPLOAD_BYTES
 
-      @bot.api.send_message(chat_id: @chat_id, text: "#{t(@message, :long_video_message)}")
-      @bot.api.send_message(chat_id: @chat_id, text: "#{t(@message, :lets_convert_message)}")
-      progress_message = @bot.api.send_message(chat_id: @chat_id, text: "#{t(@message, :progress)}: 0%")
-      # Transcode the file.
-      last_text = nil
-        FFMPEG::Movie.new(old_file_name).transcode(output_file_path, options) do |progress|
-          percent = (progress * 100).round(1) rescue 0
-          total_bars = 10
-          filled_bars = (percent / (100.0 / total_bars)).round
-          bar = "🟩" * filled_bars + "⬜" * (total_bars - filled_bars)
-          
-          text = "#{t(@message, :progress)} #{bar} #{percent}%"
-          
-          if text != last_text
-            @bot.api.edit_message_text(
-              chat_id: @chat_id,
-              message_id: progress_message.message_id,
-              text: text
-            )
-            last_text = text
-          end
-        end
+    media_info = FFMPEG::Movie.new(file)
+    duration = media_info.duration
+
+    return [file] if duration.to_f <= 0
+
+    parts = (size.to_f / MAX_UPLOAD_BYTES).ceil
+    return [file] if parts <= 1
+
+    send_chunking_notice(parts) if notify
+
+    segment_time = [(duration / parts.to_f).ceil, 1].max
+    output_pattern = build_output_pattern(file)
+
+    parts_files = try_segment(file, segment_time, output_pattern)
+    if parts_files.empty?
+      warn "Segmentation produced no parts for #{file}, returning original." if File.exist?(file)
+      return File.exist?(file) ? [file] : []
     end
+
+    begin
+      File.delete(file)
+    rescue => e
+      warn "Failed to delete original file #{file}: #{e}"
+    end
+
+    duration_cache = {}
+
+    parts_files.flat_map do |part_file|
+      next part_file if File.size(part_file) <= MAX_UPLOAD_BYTES
+
+      part_duration = duration_cache[part_file] ||= FFMPEG::Movie.new(part_file).duration
+      if part_duration.to_f <= 1
+        warn "Cannot split #{part_file} below size limit; duration too short."
+        part_file
+      else
+        split_if_needed(part_file, notify: false)
+      end
+    end
+  rescue => e
+    warn "Splitting failed: #{e}"
+    File.exist?(file) ? [file] : []
+  end
+
+  # Notify user that a file will be split into multiple parts.
+  def send_chunking_notice(parts)
+    @bot.api.send_message(chat_id: @chat_id, text: t(@message, :splitting_audio, parts))
+  rescue => e
+    warn "Cannot send chunking notice: #{e}"
+  end
+
+  def build_output_pattern(file)
+    ext = File.extname(file)
+    base = ext.empty? ? File.basename(file) : File.basename(file, ext)
+    chosen_ext = ext.empty? ? '.mp3' : ext
+    File.join(File.dirname(file), "#{base}_part_%02d#{chosen_ext}")
+  end
+
+  def segment_file(file, segment_time, output_pattern)
+    _out, err, status = Open3.capture3(
+      FFMPEG.ffmpeg_binary, '-y', '-i', file,
+      '-f', 'segment',
+      '-segment_time', segment_time.to_s,
+      '-reset_timestamps', '1',
+      '-c', 'copy',
+      output_pattern
+    )
+
+    unless status.success?
+      warn "Segmenting failed: #{err}"
+      return false
+    end
+
+    true
+  end
+
+  def segment_outputs(output_pattern)
+    dir = File.dirname(output_pattern)
+    ext = File.extname(output_pattern)
+    basename_with_placeholder = File.basename(output_pattern, ext)
+    escaped_base = Regexp.escape(basename_with_placeholder).gsub('%02d', '\\d{2}')
+    regex = /\A#{escaped_base}#{Regexp.escape(ext)}\z/
+
+    Dir.children(dir)
+       .grep(regex)
+       .map { |name| File.join(dir, name) }
+       .sort
+       .reverse
+  rescue Errno::ENOENT
+    []
+  end
+
+  def segment_file_reencode(file, segment_time, output_pattern)
+    _out, err, status = Open3.capture3(
+      FFMPEG.ffmpeg_binary, '-y', '-i', file,
+      '-f', 'segment',
+      '-segment_time', segment_time.to_s,
+      '-reset_timestamps', '1',
+      '-vn',
+      '-acodec', 'libmp3lame',
+      '-b:a', '128k',
+      '-ar', '44100',
+      '-ac', '2',
+      output_pattern
+    )
+
+    unless status.success?
+      warn "Segmenting with re-encode failed: #{err}"
+      return false
+    end
+
+    true
+  end
+
+  def try_segment(file, segment_time, output_pattern)
+    parts_files = []
+
+    if segment_file(file, segment_time, output_pattern)
+      parts_files = segment_outputs(output_pattern)
+    end
+
+    return parts_files unless parts_files.empty?
+
+    warn "No parts created with stream copy for #{file}, retrying with re-encode."
+    segment_outputs(output_pattern).each { |f| FileUtils.rm_f(f) }
+
+    if segment_file_reencode(file, segment_time, output_pattern)
+      parts_files = segment_outputs(output_pattern)
+    end
+
+    parts_files
   end
 end

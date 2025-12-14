@@ -1,15 +1,23 @@
 require 'faraday'
 require_relative 'locales'
+require_relative 'file_worker'
 
 class Messenger
   def send_audio(api, chat_id, path, message)
-    title = File.basename(path, '.mp3')
+    title = File.basename(path, File.extname(path))
+    size = File.size(path)
+    if size > FileWorker::MAX_UPLOAD_BYTES
+      # Defensive: splitting can fail or still leave an oversized part, so fall back to document upload.
+      warn "File too large for audio send (#{size} bytes), sending as document: #{path}"
+      return send_as_document(api, chat_id, path, title, message)
+    end
+
     api.send_audio(chat_id:, audio: Faraday::UploadIO.new(path, 'audio/mpeg'), title:)
   rescue Telegram::Bot::Exceptions::ResponseError => e
-    warn "#{t(message, :send_failed)} #{e}"
+    warn "#{t(message, :send_failed)} #{e} (size=#{size})"
     send_audio_fallback(api, chat_id, path, title, message, e)
   rescue => e
-    warn "#{t(message, :send_failed)} #{e}"
+    warn "#{t(message, :send_failed)} #{e} (size=#{size})"
     send_as_document(api, chat_id, path, title, message)
   ensure
     File.delete(path) rescue nil
@@ -18,9 +26,8 @@ class Messenger
   private
 
   def send_audio_fallback(api, chat_id, path, title, message, error)
-    if error&.error_code == 413 || error.to_s.include?('Request Entity Too Large')
-      api.send_message(chat_id:, text: t(message, :files_uploads_issue))
-    end
+    oversized = error&.error_code == 413 || error.to_s.include?('Request Entity Too Large')
+    api.send_message(chat_id:, text: t(message, :files_uploads_issue)) if oversized
     send_as_document(api, chat_id, path, title, message)
   end
 
