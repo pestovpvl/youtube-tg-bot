@@ -1,5 +1,16 @@
 # locales.rb
 
+def ru_parts_word(n)
+  n = n.to_i.abs
+  last_two = n % 100
+  last = n % 10
+
+  return 'часть' if last == 1 && last_two != 11
+  return 'части' if (2..4).include?(last) && !(12..14).include?(last_two)
+
+  'частей'
+end
+
 LOCALES = {
   'en' => {
     start:         "Send me a YouTube video/playlist link, I'll return MP3.",
@@ -11,6 +22,7 @@ LOCALES = {
     done:          "Done ✅",
     long_video_message: "🤔 It seems this video is quite long...",
     lets_convert_message: "💡 I’ll make the audio lower quality so that Telegram allows me to send it to you!",
+    splitting_audio:       ->(parts) { "The audio is huge. I’ll split it into #{parts} parts (starting from the end) and send them one by one." },
     share:         "🎉 Share this bot with your friends so they can also download audio from YouTube!",
     share_button:  "Share the bot",
     shared_text: "🚀 A fast bot to convert YouTube videos into MP3. 🎧 Just send a link and get audio directly in chat!",
@@ -28,6 +40,7 @@ LOCALES = {
     done:          "Готово ✅",
     long_video_message: "🤔 Кажется, это видео довольно длинное...",
     lets_convert_message: "💡 Я сделаю звук более низкого качества, чтобы Телеграм разрешил отправить его тебе!",
+    splitting_audio:       ->(parts) { "Аудио слишком большое. Разделю его на #{parts} #{ru_parts_word(parts)} (буду отправлять с конца) и отправлю по очереди." },
     share:         "🎉 Поделитесь этим ботом с друзьями, чтобы они тоже могли скачивать аудио с YouTube!",
     share_button:  "Поделиться ботом",
     shared_text: "🚀 Удобный бот для конвертации видео с YouTube в MP3. 🎧 Отправь ссылку — и получи аудио прямо в чат!",

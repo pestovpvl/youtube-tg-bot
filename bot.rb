@@ -24,6 +24,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
       chat_id = message.chat.id
       bot.api.send_message(chat_id:, text: t(message, :received))
       downloader = YouTubeDownloader.new(bot, chat_id)
+      
       messenger  = Messenger.new
       urls = downloader.urls_from(text)
       if urls.empty?
@@ -35,18 +36,24 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         bot.api.send_message(chat_id:, text: t(message, :processing, idx + 1, urls.size, u)) if urls.size > 1
         files = downloader.download_mp3(u)
         next if files.nil?
-        bot.api.send_message(chat_id: message.chat.id, text: t(message, :start))
         files.each do |f|
+          cleanup_dir = File.join(*f.split(File::SEPARATOR)[0...2])
           begin
-            FileWorker.new(f, bot, chat_id, message).compress
-
-            messenger.send_audio(bot.api, chat_id, f, message)
+            prepared_files = FileWorker.new(f, bot, chat_id, message).process
+            
+            prepared_files.each do |prepared_file|
+              unless File.exist?(prepared_file)
+                warn "Prepared file missing, skip send: #{prepared_file}"
+                next
+              end
+              messenger.send_audio(bot.api, chat_id, prepared_file, message)
+            end
           ensure
             # remove the directory.
             begin 
-              FileUtils.remove_entry f.split("/")[0...2].join("/") + "/"
+              FileUtils.remove_entry(cleanup_dir)
             rescue => e 
-              puts "Dir doesn't exits"
+              puts "Directory doesn't exist"
             end
           end
         end
