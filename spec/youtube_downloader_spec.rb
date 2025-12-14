@@ -64,6 +64,26 @@ RSpec.describe YouTubeDownloader do
   end
   
   describe '#cookie_flags' do
+    before do
+      allow(ENV).to receive(:[]).and_call_original
+      allow(ENV).to receive(:[]).with('YTDLP_COOKIES_FILE').and_return(nil)
+    end
+
+    context 'with YTDLP_COOKIES_FILE set and exists' do
+      it 'returns cookies file flag' do
+        allow(ENV).to receive(:[]).with('YTDLP_COOKIES_FILE').and_return('/tmp/cookies.txt')
+        allow(File).to receive(:exist?).with('/tmp/cookies.txt').and_return(true)
+        expect(downloader.send(:cookie_flags)).to eq(['--cookies', '/tmp/cookies.txt'])
+      end
+
+      it 'falls back when file missing' do
+        allow(ENV).to receive(:[]).with('YTDLP_COOKIES_FILE').and_return('/tmp/missing.txt')
+        allow(File).to receive(:exist?).with('/tmp/missing.txt').and_return(false)
+        allow(ENV).to receive(:[]).with('YTDLP_BROWSER').and_return('firefox')
+        expect(downloader.send(:cookie_flags)).to eq(['--cookies-from-browser', 'firefox'])
+      end
+    end
+
     context 'with YTDLP_BROWSER set' do
       before { allow(ENV).to receive(:[]).with('YTDLP_BROWSER').and_return('firefox') }
       
