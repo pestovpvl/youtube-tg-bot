@@ -6,6 +6,8 @@ RSpec.describe FileWorker do
   let(:api) { double('api', send_message: true) }
   let(:bot) { double('bot', api: api) }
   let(:message) { double('message', from: double('from', language_code: 'en')) }
+  let(:status_success) { instance_double(Process::Status, success?: true) }
+  let(:status_failure) { instance_double(Process::Status, success?: false) }
 
   describe '#process' do
     it 'returns original file when size is below limit' do
@@ -68,7 +70,7 @@ RSpec.describe FileWorker do
           File.write(part1, 'part1')
           File.write(part2, 'part2')
 
-          ['', '', instance_double(Process::Status, success?: true)]
+          ['', '', status_success]
         end
 
         worker = FileWorker.new(file, bot, 123, message)
@@ -83,6 +85,121 @@ RSpec.describe FileWorker do
         )
         expect(File).not_to exist(file)
       end
+    end
+
+    it 'returns original file when segmentation fails' do
+      Dir.mktmpdir do |dir|
+        file = File.join(dir, 'audio.mp3')
+        File.write(file, 'data')
+
+        allow(File).to receive(:size).with(file).and_return(40 * 1024 * 1024)
+        allow(FFMPEG::Movie).to receive(:new).with(file).and_return(instance_double(FFMPEG::Movie, duration: 50))
+        allow(Open3).to receive(:capture3).and_return(['', '', status_failure])
+
+        worker = FileWorker.new(file, bot, 123, message)
+        expect(worker.process).to eq([file])
+        expect(File).to exist(file)
+      end
+    end
+
+    it 'returns original file when no parts created' do
+      Dir.mktmpdir do |dir|
+        file = File.join(dir, 'audio.mp3')
+        File.write(file, 'data')
+
+        allow(File).to receive(:size).with(file).and_return(40 * 1024 * 1024)
+        allow(FFMPEG::Movie).to receive(:new).with(file).and_return(instance_double(FFMPEG::Movie, duration: 50))
+        allow(Open3).to receive(:capture3).and_return(['', '', status_success])
+
+        worker = FileWorker.new(file, bot, 123, message)
+        expect(worker.process).to eq([file])
+        expect(File).to exist(file)
+      end
+    end
+
+    it 'warns and keeps part when duration too short to split' do
+      Dir.mktmpdir do |dir|
+        file = File.join(dir, 'audio.mp3')
+        File.write(file, 'data')
+
+        allow(File).to receive(:size).and_call_original
+        allow(File).to receive(:size).with(file).and_return(40 * 1024 * 1024)
+        allow(File).to receive(:size).with(/part_00\.mp3$/).and_return(25 * 1024 * 1024)
+
+        allow(FFMPEG::Movie).to receive(:new) do |path|
+          duration = path == file ? 60 : 0.5
+          instance_double(FFMPEG::Movie, duration: duration)
+        end
+
+        allow(Open3).to receive(:capture3) do |_binary, *_args|
+          output_pattern = _args.last
+          part = output_pattern.sub('%02d', '00')
+          FileUtils.mkdir_p(File.dirname(part))
+          File.write(part, 'part')
+          ['', '', status_success]
+        end
+
+        worker = FileWorker.new(file, bot, 123, message)
+        expect(worker).to receive(:warn).with(/Cannot split .*duration too short/)
+        result = worker.process
+
+        expect(result).to eq([File.join(dir, 'audio_part_00.mp3')])
+      end
+    end
+
+    it 'logs deletion failure but returns parts' do
+      Dir.mktmpdir do |dir|
+        file = File.join(dir, 'audio.mp3')
+        File.write(file, 'data')
+
+        allow(File).to receive(:size).and_call_original
+        allow(File).to receive(:size).with(file).and_return(40 * 1024 * 1024)
+        allow(File).to receive(:size).with(/part_00\.mp3$/).and_return(10 * 1024 * 1024)
+
+        allow(FFMPEG::Movie).to receive(:new) do |path|
+          duration = path == file ? 60 : 10
+          instance_double(FFMPEG::Movie, duration: duration)
+        end
+
+        allow(Open3).to receive(:capture3) do |_binary, *_args|
+          output_pattern = _args.last
+          part = output_pattern.sub('%02d', '00')
+          FileUtils.mkdir_p(File.dirname(part))
+          File.write(part, 'part')
+          ['', '', status_success]
+        end
+
+        allow(File).to receive(:delete).with(file).and_raise(StandardError, 'perm')
+
+        worker = FileWorker.new(file, bot, 123, message)
+        expect(worker).to receive(:warn).with(/Failed to delete original file .*perm/)
+        result = worker.process
+
+        expect(result).to eq([File.join(dir, 'audio_part_00.mp3')])
+      end
+    end
+
+    it 'returns original file on unexpected error and logs' do
+      Dir.mktmpdir do |dir|
+        file = File.join(dir, 'audio.mp3')
+        File.write(file, 'data')
+
+        allow(File).to receive(:size).with(file).and_raise(StandardError, 'boom')
+
+        worker = FileWorker.new(file, bot, 123, message)
+        expect(worker).to receive(:warn).with(/Splitting failed: boom/)
+        expect(worker.process).to eq([file])
+      end
+    end
+  end
+
+  describe '#send_chunking_notice' do
+    it 'logs failure without raising' do
+      allow(api).to receive(:send_message).and_raise(StandardError, 'network')
+      worker = FileWorker.new('dummy', bot, 123, message)
+
+      expect(worker).to receive(:warn).with(/Cannot send chunking notice: network/)
+      expect { worker.send(:send_chunking_notice, 3) }.not_to raise_error
     end
   end
 end
