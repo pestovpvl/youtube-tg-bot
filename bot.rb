@@ -51,9 +51,9 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           ensure
             # remove the directory.
             begin 
-              FileUtils.remove_entry("#{cleanup_dir}/")
+              FileUtils.remove_entry(cleanup_dir)
             rescue => e 
-              puts "Dir doesn't exits"
+              puts "Directory doesn't exist"
             end
           end
         end
