@@ -37,6 +37,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         files = downloader.download_mp3(u)
         next if files.nil?
         files.each do |f|
+          cleanup_dir = File.join(*f.split(File::SEPARATOR)[0...2])
           begin
             prepared_files = FileWorker.new(f, bot, chat_id, message).process
             
@@ -50,7 +51,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           ensure
             # remove the directory.
             begin 
-              FileUtils.remove_entry f.split("/")[0...2].join("/") + "/"
+              FileUtils.remove_entry("#{cleanup_dir}/")
             rescue => e 
               puts "Dir doesn't exits"
             end

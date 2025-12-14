@@ -51,10 +51,12 @@ class FileWorker
       warn "Failed to delete original file #{file}: #{e}"
     end
 
+    duration_cache = {}
+
     parts_files.flat_map do |part_file|
       next part_file if File.size(part_file) <= MAX_UPLOAD_BYTES
 
-      part_duration = FFMPEG::Movie.new(part_file).duration
+      part_duration = duration_cache[part_file] ||= FFMPEG::Movie.new(part_file).duration
       if part_duration.to_f <= 1
         warn "Cannot split #{part_file} below size limit; duration too short."
         part_file
@@ -103,7 +105,7 @@ class FileWorker
     dir = File.dirname(output_pattern)
     ext = File.extname(output_pattern)
     basename_with_placeholder = File.basename(output_pattern, ext)
-    escaped_base = Regexp.escape(basename_with_placeholder).gsub('%02d', '\\d+')
+    escaped_base = Regexp.escape(basename_with_placeholder).gsub('%02d', '\\d{2}')
     regex = /\A#{escaped_base}#{Regexp.escape(ext)}\z/
 
     Dir.children(dir)

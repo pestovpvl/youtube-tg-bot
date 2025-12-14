@@ -4,7 +4,7 @@ require_relative 'file_worker'
 
 class Messenger
   def send_audio(api, chat_id, path, message)
-    title = File.basename(path, '.mp3')
+    title = File.basename(path, File.extname(path))
     size = File.size(path)
     if size > FileWorker::MAX_UPLOAD_BYTES
       # Defensive: splitting can fail or still leave an oversized part, so fall back to document upload.
