@@ -56,6 +56,11 @@ class YouTubeDownloader
   end
 
   def cookie_flags
+    cookies_file = ENV['YTDLP_COOKIES_FILE']&.strip
+    if cookies_file && !cookies_file.empty? && File.exist?(cookies_file)
+      return ['--cookies', cookies_file]
+    end
+
     browser = ENV['YTDLP_BROWSER']&.strip
     browser = default_browser if browser.to_s.empty?
     return [] unless browser
