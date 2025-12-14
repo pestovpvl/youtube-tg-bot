@@ -64,6 +64,42 @@ RSpec.describe YouTubeDownloader do
   end
   
   describe '#cookie_flags' do
+    before do
+      allow(ENV).to receive(:[]).and_call_original
+      allow(ENV).to receive(:[]).with('YTDLP_COOKIES_FILE').and_return(nil)
+      allow(ENV).to receive(:[]).with('YTDLP_BROWSER').and_return(nil)
+    end
+
+    context 'with YTDLP_COOKIES_FILE set and exists' do
+      it 'returns cookies file flag' do
+        allow(ENV).to receive(:[]).with('YTDLP_COOKIES_FILE').and_return('/tmp/cookies.txt')
+        allow(File).to receive(:exist?).with('/tmp/cookies.txt').and_return(true)
+        allow(ENV).to receive(:[]).with('YTDLP_BROWSER').and_return(nil)
+        expect(downloader.send(:cookie_flags)).to eq(['--cookies', '/tmp/cookies.txt'])
+      end
+
+      it 'falls back when file missing' do
+        allow(ENV).to receive(:[]).with('YTDLP_COOKIES_FILE').and_return('/tmp/missing.txt')
+        allow(File).to receive(:exist?).with('/tmp/missing.txt').and_return(false)
+        allow(ENV).to receive(:[]).with('YTDLP_BROWSER').and_return('firefox')
+        expect(downloader.send(:cookie_flags)).to eq(['--cookies-from-browser', 'firefox'])
+      end
+    end
+
+    context 'with empty cookies file env' do
+      it 'falls back to browser when empty string' do
+        allow(ENV).to receive(:[]).with('YTDLP_COOKIES_FILE').and_return('')
+        allow(ENV).to receive(:[]).with('YTDLP_BROWSER').and_return('chrome')
+        expect(downloader.send(:cookie_flags)).to eq(['--cookies-from-browser', 'chrome'])
+      end
+
+      it 'falls back to browser when whitespace string' do
+        allow(ENV).to receive(:[]).with('YTDLP_COOKIES_FILE').and_return('   ')
+        allow(ENV).to receive(:[]).with('YTDLP_BROWSER').and_return('chrome')
+        expect(downloader.send(:cookie_flags)).to eq(['--cookies-from-browser', 'chrome'])
+      end
+    end
+
     context 'with YTDLP_BROWSER set' do
       before { allow(ENV).to receive(:[]).with('YTDLP_BROWSER').and_return('firefox') }
       
@@ -140,6 +176,31 @@ RSpec.describe YouTubeDownloader do
     it 'returns empty YouTube URL for missing url and id' do
       entry = {}
       expect(downloader.send(:entry_to_url, entry)).to eq('https://www.youtube.com/watch?v=')
+    end
+  end
+
+  describe '#remove_cookie_flags' do
+    it 'removes browser cookies flag' do
+      args = ['--cookies-from-browser', 'chrome', '--foo']
+      expect(downloader.send(:remove_cookie_flags, args)).to eq(['--foo'])
+    end
+
+    it 'removes cookies file flag' do
+      args = ['--cookies', '/tmp/c.txt', '--bar']
+      expect(downloader.send(:remove_cookie_flags, args)).to eq(['--bar'])
+    end
+
+    it 'removes both when present in any order' do
+      args = ['--cookies-from-browser', 'chrome', '--cookies', '/tmp/c.txt', '--baz']
+      expect(downloader.send(:remove_cookie_flags, args)).to eq(['--baz'])
+
+      args2 = ['--cookies', '/tmp/c.txt', '--cookies-from-browser', 'chrome', '--baz']
+      expect(downloader.send(:remove_cookie_flags, args2)).to eq(['--baz'])
+    end
+
+    it 'keeps args untouched when none present' do
+      args = ['--foo', 'bar']
+      expect(downloader.send(:remove_cookie_flags, args)).to eq(args)
     end
   end
 end

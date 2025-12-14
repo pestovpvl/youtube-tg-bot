@@ -56,6 +56,11 @@ class YouTubeDownloader
   end
 
   def cookie_flags
+    cookies_file = ENV['YTDLP_COOKIES_FILE']&.strip
+    if cookies_file && !cookies_file.empty? && File.exist?(cookies_file)
+      return ['--cookies', cookies_file]
+    end
+
     browser = ENV['YTDLP_BROWSER']&.strip
     browser = default_browser if browser.to_s.empty?
     return [] unless browser
@@ -78,10 +83,15 @@ class YouTubeDownloader
   end
 
   def remove_cookie_flags(args)
-    idx = args.index('--cookies-from-browser')
-    return args unless idx
     pruned = args.dup
-    pruned.slice!(idx, 2)
+    browser_idx = pruned.index('--cookies-from-browser')
+    file_idx = pruned.index('--cookies')
+
+    [[browser_idx, 2], [file_idx, 2]]
+      .select { |idx, _| idx }
+      .sort_by { |idx, _| -idx }
+      .each { |idx, len| pruned.slice!(idx, len) }
+
     pruned
   end
 
