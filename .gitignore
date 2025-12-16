@@ -9,3 +9,4 @@ Gemfile.lock
 /spec/vcr/
 *.log
 .rspec_status
+cookies.txt
