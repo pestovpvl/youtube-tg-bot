@@ -6,6 +6,6 @@ services:
     environment:
       - YTDLP_COOKIES_FILE=/app/cookies.txt
     volumes:
-      - ./cookies.txt:/app/cookies.txt
+      - ./cookies.txt:/app/cookies.txt:rw
     command: ruby bot.rb
     restart: unless-stopped
