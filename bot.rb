@@ -1,20 +1,19 @@
 #!/usr/bin/env ruby
 require 'dotenv/load'
 require 'telegram/bot'
-require 'securerandom'
 require 'fileutils'
 require_relative 'youtube_downloader'
 require_relative 'messenger'
 require_relative 'locales'
 require_relative 'file_worker'
+require_relative 'download_manager'
 
 TOKEN = ENV['TELEGRAM_TOKEN'] or abort 'Set TELEGRAM_TOKEN in .env'
 PROXY = ENV['TG_PROXY']
 
-downloads = {}
-downloads_mutex = Mutex.new
 MAX_CONCURRENT_DOWNLOADS = (ENV['MAX_CONCURRENT_DOWNLOADS'] || 3).to_i
 Thread.report_on_exception = true
+downloads = DownloadManager.new(max_concurrent: MAX_CONCURRENT_DOWNLOADS)
 
 Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
   # determine bot username for sharing link
@@ -33,16 +32,8 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           next
         end
 
-        canceled = false
-        downloads_mutex.synchronize do
-          state = downloads[chat_id]
-          if state && state[:job_id] == job_id && state[:user_id] == message.from&.id
-            state[:cancel] = true
-            canceled = true
-          end
-        end
-
-        if canceled
+        cancel_result = downloads.cancel(chat_id, job_id, message.from&.id)
+        if cancel_result == :canceled
           bot.api.answer_callback_query(
             callback_query_id: message.id,
             text: t(locale_message, :stopping),
@@ -73,24 +64,14 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
       downloader = YouTubeDownloader.new(bot, chat_id)
       messenger  = Messenger.new
 
-      job_id = SecureRandom.hex(6)
       active = false
       reserved = false
       has_stop_button = false
       user_id = message.from&.id
-      downloads_mutex.synchronize do
-        state = downloads[chat_id]
-        active = !state.nil?
-        if active
-          has_stop_button = state[:has_stop_button] || false
-        else
-          active_count = downloads.size
-          unless active_count >= MAX_CONCURRENT_DOWNLOADS
-            downloads[chat_id] = { job_id:, cancel: false, has_stop_button: false, user_id: user_id }
-            reserved = true
-          end
-        end
-      end
+      reserve_status, state = downloads.reserve(chat_id, user_id)
+      active = reserve_status == :active
+      reserved = reserve_status == :reserved
+      has_stop_button = state && state[:has_stop_button] || false
 
       if active
         if has_stop_button
@@ -106,18 +87,16 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         next
       end
 
+      job_id = state[:job_id]
       begin
         urls = downloader.urls_from(text)
         if urls.empty?
-          downloads_mutex.synchronize { downloads.delete(chat_id) }
+          downloads.finish(chat_id)
           bot.api.send_message(chat_id:, text: t(locale_message, :failed))
           next
         end
 
-        downloads_mutex.synchronize do
-          state = downloads[chat_id]
-          state[:has_stop_button] = urls.size > 1 if state
-        end
+        downloads.set_has_stop_button(chat_id, urls.size > 1)
 
         if downloader.playlist_truncated?
           bot.api.send_message(
@@ -142,10 +121,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         worker_message = locale_message
         Thread.new do
           canceled = lambda do
-            downloads_mutex.synchronize do
-              state = downloads[chat_id]
-              state && state[:job_id] == job_id && state[:cancel]
-            end
+            downloads.canceled?(chat_id, job_id)
           end
 
           begin
@@ -199,11 +175,11 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
               warn "Failed to notify user of download error for chat #{chat_id}: #{notify_error.class}: #{notify_error.message}"
             end
           ensure
-            downloads_mutex.synchronize { downloads.delete(chat_id) }
+            downloads.finish(chat_id)
           end
         end
       rescue => e
-        downloads_mutex.synchronize { downloads.delete(chat_id) }
+        downloads.finish(chat_id)
         warn "Download setup failed for chat #{chat_id}: #{e.class}: #{e.message}"
         begin
           bot.api.send_message(chat_id:, text: t(locale_message, :download_failed))
