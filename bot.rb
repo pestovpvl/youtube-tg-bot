@@ -70,7 +70,6 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
     if text =~ %r{https?://}
       chat_id = message.chat.id
       locale_message = message
-      share_chat_id = message.chat.id
       downloader = YouTubeDownloader.new(bot, chat_id)
       
       messenger  = Messenger.new
@@ -184,7 +183,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
                 Telegram::Bot::Types::InlineKeyboardButton.new(text: "#{t(locale_message, :text_share_btn)}", switch_inline_query: t(locale_message, :shared_text))
               ]]
               markup = Telegram::Bot::Types::InlineKeyboardMarkup.new(inline_keyboard: kb)
-              bot.api.send_message(chat_id: share_chat_id, text: t(locale_message, :share_action_text), reply_markup: markup)
+              bot.api.send_message(chat_id:, text: t(locale_message, :share_action_text), reply_markup: markup)
             end
           rescue => e
             warn "Download processing failed for chat #{chat_id}: #{e.class}: #{e.message}"
