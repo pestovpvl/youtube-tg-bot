@@ -71,13 +71,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
       chat_id = message.chat.id
       locale_message = message
       downloader = YouTubeDownloader.new(bot, chat_id)
-      
       messenger  = Messenger.new
-      urls = downloader.urls_from(text)
-      if urls.empty?
-        bot.api.send_message(chat_id:, text: t(message, :failed))
-        next
-      end
 
       job_id = SecureRandom.hex(6)
       active = false
@@ -92,7 +86,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         else
           active_count = downloads.size
           unless active_count >= MAX_CONCURRENT_DOWNLOADS
-            downloads[chat_id] = { job_id:, cancel: false, has_stop_button: urls.size > 1, user_id: user_id }
+            downloads[chat_id] = { job_id:, cancel: false, has_stop_button: false, user_id: user_id }
             reserved = true
           end
         end
@@ -113,6 +107,18 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
       end
 
       begin
+        urls = downloader.urls_from(text)
+        if urls.empty?
+          downloads_mutex.synchronize { downloads.delete(chat_id) }
+          bot.api.send_message(chat_id:, text: t(locale_message, :failed))
+          next
+        end
+
+        downloads_mutex.synchronize do
+          state = downloads[chat_id]
+          state[:has_stop_button] = urls.size > 1 if state
+        end
+
         if downloader.playlist_truncated?
           bot.api.send_message(
             chat_id:,

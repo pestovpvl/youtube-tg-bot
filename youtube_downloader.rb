@@ -142,7 +142,7 @@ class YouTubeDownloader
   end
 
   def fetch_playlist_video_urls(url)
-    json, err, ok = run_cmd(YTDLP, '-J', '--flat-playlist', url)
+    json, _err, ok = run_cmd(YTDLP, '-J', '--flat-playlist', url)
     @playlist_total = 0
     @playlist_truncated = false
     @playlist_raw_total = 0
