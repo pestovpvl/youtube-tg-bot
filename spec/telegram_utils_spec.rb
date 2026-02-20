@@ -83,4 +83,77 @@ RSpec.describe TelegramUtils do
     expect(result).to be(true)
     expect(calls).to eq(2)
   end
+
+  it 'does not retry when retry_after is nil' do
+    error_class = Class.new(StandardError) do
+      attr_reader :error_code, :parameters
+
+      def initialize
+        @error_code = 429
+        @parameters = { 'retry_after' => nil }
+        super('Too Many Requests')
+      end
+    end
+    stub_const('Telegram::Bot::Exceptions::ResponseError', error_class)
+    stub_const('TelegramUtils::MAX_RETRY_AFTER', 5)
+
+    api = double('api')
+    allow(api).to receive(:send_message).and_raise(error_class.new)
+    allow(described_class).to receive(:sleep)
+
+    result = described_class.send_message_with_retry(api, 1, 'hi', max_retries: 2, sleep_on_retry: true)
+    expect(result).to be(false)
+    expect(described_class).not_to have_received(:sleep)
+  end
+
+  it 'does not retry when retry_after exceeds max' do
+    error_class = Class.new(StandardError) do
+      attr_reader :error_code, :parameters
+
+      def initialize
+        @error_code = 429
+        @parameters = { 'retry_after' => 99 }
+        super('Too Many Requests')
+      end
+    end
+    stub_const('Telegram::Bot::Exceptions::ResponseError', error_class)
+    stub_const('TelegramUtils::MAX_RETRY_AFTER', 5)
+
+    api = double('api')
+    allow(api).to receive(:send_message).and_raise(error_class.new)
+    allow(described_class).to receive(:sleep)
+
+    result = described_class.send_message_with_retry(api, 1, 'hi', max_retries: 2, sleep_on_retry: true)
+    expect(result).to be(false)
+    expect(described_class).not_to have_received(:sleep)
+  end
+
+  it 'retries up to max_retries times for consecutive 429' do
+    error_class = Class.new(StandardError) do
+      attr_reader :error_code, :parameters
+
+      def initialize
+        @error_code = 429
+        @parameters = { 'retry_after' => 1 }
+        super('Too Many Requests')
+      end
+    end
+    stub_const('Telegram::Bot::Exceptions::ResponseError', error_class)
+    stub_const('TelegramUtils::MAX_RETRY_AFTER', 5)
+
+    api = double('api')
+    calls = 0
+    allow(api).to receive(:send_message) do
+      calls += 1
+      raise error_class.new if calls <= 3
+      true
+    end
+
+    allow(described_class).to receive(:sleep)
+
+    result = described_class.send_message_with_retry(api, 1, 'hi', max_retries: 3, sleep_on_retry: true)
+    expect(result).to be(true)
+    expect(calls).to eq(4)
+    expect(described_class).to have_received(:sleep).with(1).exactly(3).times
+  end
 end
