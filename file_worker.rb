@@ -3,6 +3,7 @@ require 'telegram/bot'
 require 'open3'
 require 'fileutils'
 require_relative 'locales'
+require_relative 'telegram_utils'
 
 class FileWorker
   # Telegram Bot API lists audio upload limit as 50MB (decimal). Use a small margin to avoid edge rejections.
@@ -71,7 +72,7 @@ class FileWorker
 
   # Notify user that a file will be split into multiple parts.
   def send_chunking_notice(parts)
-    @bot.api.send_message(chat_id: @chat_id, text: t(@message, :splitting_audio, parts))
+    TelegramUtils.send_message_with_retry(@bot.api, @chat_id, t(@message, :splitting_audio, parts))
   rescue => e
     warn "Cannot send chunking notice: #{e}"
   end

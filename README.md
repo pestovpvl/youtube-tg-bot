@@ -45,6 +45,10 @@ TG_PROXY – optional proxy string (e.g., socks5).
 
 YTDLP_BROWSER – browser profile to pull cookies from (default: `chrome` for non-root users). Set to `none` (or leave empty) to disable browser cookies; root users must set it explicitly if they want to use cookies.
 
+PROGRESS_EVERY – send progress messages every N tracks for playlists (default: 5).
+
+MAX_RETRY_AFTER – max retry delay (seconds) for Telegram 429 responses before skipping the message (default: 10).
+
 ## Troubleshooting
 
 - If yt-dlp reports `HTTP Error 403: Forbidden`, make sure you are logged into YouTube in the browser whose cookies are used (`chrome` by default). The bot will automatically retry the download with alternate player clients, but a valid session may still be required for age- or region-gated videos.

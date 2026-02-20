@@ -7,11 +7,13 @@ require_relative 'messenger'
 require_relative 'locales'
 require_relative 'file_worker'
 require_relative 'download_manager'
+require_relative 'telegram_utils'
 
 TOKEN = ENV['TELEGRAM_TOKEN'] or abort 'Set TELEGRAM_TOKEN in .env'
 PROXY = ENV['TG_PROXY']
 
 MAX_CONCURRENT_DOWNLOADS = (ENV['MAX_CONCURRENT_DOWNLOADS'] || 3).to_i
+PROGRESS_EVERY = [(ENV['PROGRESS_EVERY'] || 5).to_i, 1].max
 Thread.report_on_exception = true
 downloads = DownloadManager.new(max_concurrent: MAX_CONCURRENT_DOWNLOADS)
 
@@ -75,15 +77,19 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
 
       if active
         if has_stop_button
-          bot.api.send_message(chat_id:, text: t(message, :already_downloading))
+          TelegramUtils.send_message_with_retry(bot.api, chat_id, t(message, :already_downloading))
         else
-          bot.api.send_message(chat_id:, text: t(message, :download_in_progress))
+          TelegramUtils.send_message_with_retry(bot.api, chat_id, t(message, :download_in_progress))
         end
         next
       end
 
       unless reserved
-        bot.api.send_message(chat_id:, text: t(message, :server_busy, MAX_CONCURRENT_DOWNLOADS))
+        TelegramUtils.send_message_with_retry(
+          bot.api,
+          chat_id,
+          t(message, :server_busy, MAX_CONCURRENT_DOWNLOADS)
+        )
         next
       end
 
@@ -92,20 +98,21 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         urls = downloader.urls_from(text)
         if urls.empty?
           downloads.finish(chat_id)
-          bot.api.send_message(chat_id:, text: t(locale_message, :failed))
+          TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :failed))
           next
         end
 
         downloads.set_has_stop_button(chat_id, urls.size > 1)
 
         if downloader.playlist_truncated?
-          bot.api.send_message(
-            chat_id:,
-            text: t(locale_message, :playlist_limited, YouTubeDownloader::MAX_PLAYLIST_ITEMS, downloader.playlist_raw_total)
+          TelegramUtils.send_message_with_retry(
+            bot.api,
+            chat_id,
+            t(locale_message, :playlist_limited, YouTubeDownloader::MAX_PLAYLIST_ITEMS, downloader.playlist_raw_total)
           )
         end
 
-        bot.api.send_message(chat_id:, text: t(locale_message, :received))
+        TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :received))
 
         if urls.size > 1
           kb = [[
@@ -115,7 +122,12 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
             )
           ]]
           markup = Telegram::Bot::Types::InlineKeyboardMarkup.new(inline_keyboard: kb)
-          bot.api.send_message(chat_id:, text: t(locale_message, :stop_ready), reply_markup: markup)
+          TelegramUtils.send_message_with_retry(
+            bot.api,
+            chat_id,
+            t(locale_message, :stop_ready),
+            reply_markup: markup
+          )
         end
 
         worker_message = locale_message
@@ -127,7 +139,13 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           begin
             urls.each_with_index do |u, idx|
               break if canceled.call
-              bot.api.send_message(chat_id:, text: t(locale_message, :processing, idx + 1, urls.size, u)) if urls.size > 1
+              if urls.size > 1 && (idx.zero? || (idx + 1) % PROGRESS_EVERY == 0 || (idx + 1) == urls.size)
+                TelegramUtils.send_message_with_retry(
+                  bot.api,
+                  chat_id,
+                  t(locale_message, :processing, idx + 1, urls.size, u)
+                )
+              end
               files = downloader.download_mp3(u)
               next if files.nil?
               files.each do |f|
@@ -158,19 +176,24 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
             end
 
             if canceled.call
-              bot.api.send_message(chat_id:, text: t(locale_message, :stopped))
+              TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :stopped))
             else
-              bot.api.send_message(chat_id:, text: t(locale_message, :done))
+              TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :done))
               kb = [[
                 Telegram::Bot::Types::InlineKeyboardButton.new(text: "#{t(locale_message, :text_share_btn)}", switch_inline_query: t(locale_message, :shared_text))
               ]]
               markup = Telegram::Bot::Types::InlineKeyboardMarkup.new(inline_keyboard: kb)
-              bot.api.send_message(chat_id:, text: t(locale_message, :share_action_text), reply_markup: markup)
+              TelegramUtils.send_message_with_retry(
+                bot.api,
+                chat_id,
+                t(locale_message, :share_action_text),
+                reply_markup: markup
+              )
             end
           rescue => e
             warn "Download processing failed for chat #{chat_id}: #{e.class}: #{e.message}"
             begin
-              bot.api.send_message(chat_id:, text: t(locale_message, :download_failed))
+              TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :download_failed))
             rescue => notify_error
               warn "Failed to notify user of download error for chat #{chat_id}: #{notify_error.class}: #{notify_error.message}"
             end
@@ -182,13 +205,13 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         downloads.finish(chat_id)
         warn "Download setup failed for chat #{chat_id}: #{e.class}: #{e.message}"
         begin
-          bot.api.send_message(chat_id:, text: t(locale_message, :download_failed))
+          TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :download_failed))
         rescue => notify_error
           warn "Failed to notify user of download error for chat #{chat_id}: #{notify_error.class}: #{notify_error.message}"
         end
       end
     else
-      bot.api.send_message(chat_id: message.chat.id, text: t(message, :start))
+      TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t(message, :start))
     end
   end
 end
