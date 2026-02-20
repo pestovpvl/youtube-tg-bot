@@ -49,7 +49,11 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
             show_alert: false
           )
         else
-          bot.api.answer_callback_query(callback_query_id: message.id)
+          bot.api.answer_callback_query(
+            callback_query_id: message.id,
+            text: t(locale_message, :stop_not_found),
+            show_alert: false
+          )
         end
       else
         bot.api.answer_callback_query(callback_query_id: message.id)
@@ -65,6 +69,8 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
 
     if text =~ %r{https?://}
       chat_id = message.chat.id
+      locale_message = message
+      share_chat_id = message.chat.id
       downloader = YouTubeDownloader.new(bot, chat_id)
       
       messenger  = Messenger.new
@@ -110,21 +116,21 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         if downloader.playlist_truncated?
           bot.api.send_message(
             chat_id:,
-            text: t(message, :playlist_limited, YouTubeDownloader::MAX_PLAYLIST_ITEMS, downloader.playlist_raw_total)
+            text: t(locale_message, :playlist_limited, YouTubeDownloader::MAX_PLAYLIST_ITEMS, downloader.playlist_raw_total)
           )
         end
 
-        bot.api.send_message(chat_id:, text: t(message, :received))
+        bot.api.send_message(chat_id:, text: t(locale_message, :received))
 
         if urls.size > 1
           kb = [[
             Telegram::Bot::Types::InlineKeyboardButton.new(
-              text: t(message, :stop_button),
+              text: t(locale_message, :stop_button),
               callback_data: "stop:#{job_id}"
             )
           ]]
           markup = Telegram::Bot::Types::InlineKeyboardMarkup.new(inline_keyboard: kb)
-          bot.api.send_message(chat_id:, text: t(message, :stop_ready), reply_markup: markup)
+          bot.api.send_message(chat_id:, text: t(locale_message, :stop_ready), reply_markup: markup)
         end
 
         Thread.new do
@@ -138,7 +144,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           begin
             urls.each_with_index do |u, idx|
               break if canceled.call
-              bot.api.send_message(chat_id:, text: t(message, :processing, idx + 1, urls.size, u)) if urls.size > 1
+              bot.api.send_message(chat_id:, text: t(locale_message, :processing, idx + 1, urls.size, u)) if urls.size > 1
               files = downloader.download_mp3(u)
               next if files.nil?
               files.each do |f|
@@ -153,7 +159,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
                       warn "Prepared file missing, skip send: #{prepared_file}"
                       next
                     end
-                    messenger.send_audio(bot.api, chat_id, prepared_file, message)
+                    messenger.send_audio(bot.api, chat_id, prepared_file, locale_message)
                   end
                 ensure
                   # remove the directory.
@@ -169,19 +175,19 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
             end
 
             if canceled.call
-              bot.api.send_message(chat_id:, text: t(message, :stopped))
+              bot.api.send_message(chat_id:, text: t(locale_message, :stopped))
             else
-              bot.api.send_message(chat_id:, text: t(message, :done))
+              bot.api.send_message(chat_id:, text: t(locale_message, :done))
               kb = [[
-                Telegram::Bot::Types::InlineKeyboardButton.new(text: "#{t(message, :text_share_btn)}", switch_inline_query: t(message, :shared_text))
+                Telegram::Bot::Types::InlineKeyboardButton.new(text: "#{t(locale_message, :text_share_btn)}", switch_inline_query: t(locale_message, :shared_text))
               ]]
               markup = Telegram::Bot::Types::InlineKeyboardMarkup.new(inline_keyboard: kb)
-              bot.api.send_message(chat_id: message.chat.id, text: t(message, :share_action_text), reply_markup: markup)
+              bot.api.send_message(chat_id: share_chat_id, text: t(locale_message, :share_action_text), reply_markup: markup)
             end
           rescue => e
             warn "Download processing failed for chat #{chat_id}: #{e.class}: #{e.message}"
             begin
-              bot.api.send_message(chat_id:, text: t(message, :download_failed))
+              bot.api.send_message(chat_id:, text: t(locale_message, :download_failed))
             rescue => notify_error
               warn "Failed to notify user of download error for chat #{chat_id}: #{notify_error.class}: #{notify_error.message}"
             end
