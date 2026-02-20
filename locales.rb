@@ -35,7 +35,8 @@ LOCALES = {
     stopped: "Playlist download stopped.",
     already_downloading: "A download is already running. Use the Stop button to cancel it.",
     playlist_limited: ->(limit, total) { "Playlist has #{total} items. I will download only the first #{limit}." },
-    server_busy: ->(limit) { "Server is busy. Please try again later (max #{limit} downloads at once)." }
+    server_busy: ->(limit) { "Server is busy. Please try again later (max #{limit} downloads at once)." },
+    download_failed: "Sorry, something went wrong while processing your download. Please try again later."
   },
   'ru' => {
     start:         "Пришли ссылку на видео или плейлист YouTube, я верну MP3.",
@@ -60,7 +61,8 @@ LOCALES = {
     stopped: "Загрузка плейлиста остановлена.",
     already_downloading: "Сейчас уже идет загрузка. Нажмите кнопку «Остановить загрузку», чтобы отменить.",
     playlist_limited: ->(limit, total) { "В плейлисте #{total} видео. Скачаю только первые #{limit}." },
-    server_busy: ->(limit) { "Сервер занят. Попробуйте позже (одновременно максимум #{limit} загрузок)." }
+    server_busy: ->(limit) { "Сервер занят. Попробуйте позже (одновременно максимум #{limit} загрузок)." },
+    download_failed: "Произошла ошибка при обработке загрузки. Попробуйте позже."
   }
 }
 

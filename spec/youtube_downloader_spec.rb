@@ -181,6 +181,31 @@ RSpec.describe YouTubeDownloader do
     it 'returns nil for nil entry' do
       expect(downloader.send(:entry_to_url, nil)).to be_nil
     end
+
+    it 'returns nil for empty id' do
+      entry = { 'id' => '' }
+      expect(downloader.send(:entry_to_url, entry)).to be_nil
+    end
+
+    it 'returns nil for blank url' do
+      entry = { 'url' => '   ' }
+      expect(downloader.send(:entry_to_url, entry)).to be_nil
+    end
+
+    it 'returns nil for string entry' do
+      entry = 'abc123'
+      expect(downloader.send(:entry_to_url, entry)).to be_nil
+    end
+
+    it 'returns nil for array entry' do
+      entry = ['id']
+      expect(downloader.send(:entry_to_url, entry)).to be_nil
+    end
+
+    it 'returns nil for integer entry' do
+      entry = 123
+      expect(downloader.send(:entry_to_url, entry)).to be_nil
+    end
   end
 
   describe '#fetch_playlist_video_urls' do
@@ -208,6 +233,40 @@ RSpec.describe YouTubeDownloader do
       expect(urls.size).to eq(2)
       expect(downloader.playlist_truncated?).to be(false)
       expect(downloader.playlist_total).to eq(2)
+    end
+
+    it 'filters out nil URLs and nil entries' do
+      stub_const('YouTubeDownloader::MAX_PLAYLIST_ITEMS', 10)
+      entries = [
+        { 'id' => 'a1' },
+        {},
+        nil,
+        { 'url' => 'https://www.youtube.com/watch?v=b2' }
+      ]
+      json = { 'entries' => entries }.to_json
+      status = instance_double(Process::Status, success?: true)
+      allow(downloader).to receive(:run_cmd).and_return([json, '', status])
+
+      urls = downloader.send(:fetch_playlist_video_urls, 'https://example.com/playlist')
+      expect(urls).to eq([
+        'https://www.youtube.com/watch?v=a1',
+        'https://www.youtube.com/watch?v=b2'
+      ])
+    end
+
+    it 'removes duplicate URLs from the result' do
+      stub_const('YouTubeDownloader::MAX_PLAYLIST_ITEMS', 10)
+      entries = [
+        { 'id' => 'dup' },
+        { 'id' => 'dup' },
+        { 'url' => 'https://www.youtube.com/watch?v=dup' }
+      ]
+      json = { 'entries' => entries }.to_json
+      status = instance_double(Process::Status, success?: true)
+      allow(downloader).to receive(:run_cmd).and_return([json, '', status])
+
+      urls = downloader.send(:fetch_playlist_video_urls, 'https://example.com/playlist')
+      expect(urls).to eq(['https://www.youtube.com/watch?v=dup'])
     end
   end
 
