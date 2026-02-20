@@ -57,6 +57,14 @@ class YouTubeDownloader
     Dir.glob(File.join(dir, '*.mp3'))
   end
 
+  def playlist_truncated?
+    @playlist_truncated
+  end
+
+  def playlist_total
+    @playlist_total
+  end
+
   private
 
   def run_cmd(*cmd)
@@ -142,6 +150,8 @@ class YouTubeDownloader
       .compact
       .uniq
   rescue => e
+    @playlist_total = 0
+    @playlist_truncated = false
     warn "Playlist parse error: #{e}"
     []
   end
@@ -161,13 +171,4 @@ class YouTubeDownloader
     Process.uid.zero? ? nil : DEFAULT_BROWSER
   end
 
-  public
-
-  def playlist_truncated?
-    @playlist_truncated
-  end
-
-  def playlist_total
-    @playlist_total
-  end
 end

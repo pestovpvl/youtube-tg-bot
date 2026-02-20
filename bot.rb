@@ -26,6 +26,11 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         chat_id = message.message&.chat&.id
         locale_message = message
 
+        unless chat_id
+          bot.api.answer_callback_query(callback_query_id: message.id)
+          next
+        end
+
         canceled = false
         downloads_mutex.synchronize do
           state = downloads[chat_id]
@@ -127,14 +132,14 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
             state[:thread] = Thread.current if state
           end
 
-        canceled = lambda do
-          downloads_mutex.synchronize do
-            state = downloads[chat_id]
-            state && state[:job_id] == job_id && state[:cancel]
+          canceled = lambda do
+            downloads_mutex.synchronize do
+              state = downloads[chat_id]
+              state && state[:job_id] == job_id && state[:cancel]
+            end
           end
-        end
 
-        begin
+          begin
           urls.each_with_index do |u, idx|
             break if canceled.call
             bot.api.send_message(chat_id:, text: t(message, :processing, idx + 1, urls.size, u)) if urls.size > 1
@@ -167,19 +172,26 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
             end
           end
 
-          if canceled.call
-            bot.api.send_message(chat_id:, text: t(message, :stopped))
-          else
-            bot.api.send_message(chat_id:, text: t(message, :done))
-            kb = [[
-              Telegram::Bot::Types::InlineKeyboardButton.new(text: "#{t(message, :text_share_btn)}", switch_inline_query: t(message, :shared_text))
-            ]]
-            markup = Telegram::Bot::Types::InlineKeyboardMarkup.new(inline_keyboard: kb)
-            bot.api.send_message(chat_id: message.chat.id, text: t(message, :share_action_text), reply_markup: markup)
+            if canceled.call
+              bot.api.send_message(chat_id:, text: t(message, :stopped))
+            else
+              bot.api.send_message(chat_id:, text: t(message, :done))
+              kb = [[
+                Telegram::Bot::Types::InlineKeyboardButton.new(text: "#{t(message, :text_share_btn)}", switch_inline_query: t(message, :shared_text))
+              ]]
+              markup = Telegram::Bot::Types::InlineKeyboardMarkup.new(inline_keyboard: kb)
+              bot.api.send_message(chat_id: message.chat.id, text: t(message, :share_action_text), reply_markup: markup)
+            end
+          rescue => e
+            warn "Download processing failed for chat #{chat_id}: #{e.class}: #{e.message}"
+            begin
+              bot.api.send_message(chat_id:, text: t(message, :download_failed))
+            rescue => notify_error
+              warn "Failed to notify user of download error for chat #{chat_id}: #{notify_error.class}: #{notify_error.message}"
+            end
+          ensure
+            downloads_mutex.synchronize { downloads.delete(chat_id) }
           end
-        ensure
-          downloads_mutex.synchronize { downloads.delete(chat_id) }
-        end
         end
       rescue => e
         downloads_mutex.synchronize { downloads.delete(chat_id) }
