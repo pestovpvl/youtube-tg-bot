@@ -188,7 +188,8 @@ RSpec.describe YouTubeDownloader do
       stub_const('YouTubeDownloader::MAX_PLAYLIST_ITEMS', 2)
       entries = [{ 'id' => 'a1' }, { 'id' => 'b2' }, { 'id' => 'c3' }]
       json = { 'entries' => entries }.to_json
-      allow(downloader).to receive(:run_cmd).and_return([json, '', true])
+      status = instance_double(Process::Status, success?: true)
+      allow(downloader).to receive(:run_cmd).and_return([json, '', status])
 
       urls = downloader.send(:fetch_playlist_video_urls, 'https://example.com/playlist')
       expect(urls.size).to eq(2)
@@ -200,7 +201,8 @@ RSpec.describe YouTubeDownloader do
       stub_const('YouTubeDownloader::MAX_PLAYLIST_ITEMS', 5)
       entries = [{ 'id' => 'a1' }, { 'id' => 'b2' }]
       json = { 'entries' => entries }.to_json
-      allow(downloader).to receive(:run_cmd).and_return([json, '', true])
+      status = instance_double(Process::Status, success?: true)
+      allow(downloader).to receive(:run_cmd).and_return([json, '', status])
 
       urls = downloader.send(:fetch_playlist_video_urls, 'https://example.com/playlist')
       expect(urls.size).to eq(2)
