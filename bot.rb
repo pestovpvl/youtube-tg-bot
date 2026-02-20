@@ -75,7 +75,6 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
       end
 
       job_id = SecureRandom.hex(6)
-      over_capacity = false
       active = false
       reserved = false
       has_stop_button = false
@@ -86,8 +85,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           has_stop_button = state[:has_stop_button] || false
         else
           active_count = downloads.size
-          over_capacity = active_count >= MAX_CONCURRENT_DOWNLOADS
-          unless over_capacity
+          unless active_count >= MAX_CONCURRENT_DOWNLOADS
             downloads[chat_id] = { job_id:, cancel: false, has_stop_button: urls.size > 1 }
             reserved = true
           end
@@ -100,11 +98,6 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         else
           bot.api.send_message(chat_id:, text: t(message, :download_in_progress))
         end
-        next
-      end
-
-      if over_capacity
-        bot.api.send_message(chat_id:, text: t(message, :server_busy, MAX_CONCURRENT_DOWNLOADS))
         next
       end
 
