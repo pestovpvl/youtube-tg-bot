@@ -104,8 +104,8 @@ RSpec.describe 'locales' do
         :progress, :done, :long_video_message, :lets_convert_message,
         :splitting_audio, :share, :share_button, :shared_text, :share_action_text,
         :send_failed, :text_share_btn, :stop_button, :stop_ready, :stopping,
-        :stopped, :already_downloading, :download_in_progress, :playlist_limited,
-        :server_busy, :download_failed
+        :stopped, :already_downloading, :download_in_progress, :stop_not_found,
+        :playlist_limited, :server_busy, :download_failed
       ]
       
       en_keys = LOCALES['en'].keys.sort
