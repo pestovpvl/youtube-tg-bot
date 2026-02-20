@@ -41,7 +41,6 @@ RSpec.describe YouTubeDownloader do
       end
     end
   end
-  end
   
   describe '#playlist?' do
     it 'returns true for playlist URL' do
