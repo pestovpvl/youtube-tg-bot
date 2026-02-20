@@ -66,10 +66,28 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         next
       end
 
+      job_id = SecureRandom.hex(6)
       over_capacity = false
+      active = false
+      reserved = false
       downloads_mutex.synchronize do
-        active_count = downloads.values.count { |state| state[:thread].nil? || state[:thread]&.alive? }
-        over_capacity = active_count >= MAX_CONCURRENT_DOWNLOADS
+        state = downloads[chat_id]
+        active = state && (state[:thread].nil? || state[:thread].alive?)
+        if active
+          reserved = false
+        else
+          active_count = downloads.values.count { |s| s[:thread].nil? || s[:thread]&.alive? }
+          over_capacity = active_count >= MAX_CONCURRENT_DOWNLOADS
+          unless over_capacity
+            downloads[chat_id] = { job_id:, cancel: false, thread: nil }
+            reserved = true
+          end
+        end
+      end
+
+      if active
+        bot.api.send_message(chat_id:, text: t(message, :already_downloading))
+        next
       end
 
       if over_capacity
@@ -77,14 +95,8 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         next
       end
 
-      active = nil
-      downloads_mutex.synchronize do
-        state = downloads[chat_id]
-        active = state if state && (state[:thread].nil? || state[:thread].alive?)
-      end
-
-      if active
-        bot.api.send_message(chat_id:, text: t(message, :already_downloading))
+      unless reserved
+        bot.api.send_message(chat_id:, text: t(message, :server_busy, MAX_CONCURRENT_DOWNLOADS))
         next
       end
 
@@ -96,11 +108,6 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
       end
 
       bot.api.send_message(chat_id:, text: t(message, :received))
-
-      job_id = SecureRandom.hex(6)
-      downloads_mutex.synchronize do
-        downloads[chat_id] = { job_id:, cancel: false, thread: nil }
-      end
 
       if urls.size > 1
         kb = [[
