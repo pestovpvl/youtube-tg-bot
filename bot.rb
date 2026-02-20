@@ -77,14 +77,12 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
       reserved = false
       downloads_mutex.synchronize do
         state = downloads[chat_id]
-        active = state && (state[:thread].nil? || state[:thread].alive?)
-        if active
-          reserved = false
-        else
-          active_count = downloads.values.count { |s| s[:thread].nil? || s[:thread]&.alive? }
+        active = !state.nil?
+        unless active
+          active_count = downloads.values.count
           over_capacity = active_count >= MAX_CONCURRENT_DOWNLOADS
           unless over_capacity
-            downloads[chat_id] = { job_id:, cancel: false, thread: nil }
+            downloads[chat_id] = { job_id:, cancel: false, thread: nil, status: :reserved }
             reserved = true
           end
         end
@@ -109,7 +107,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         if downloader.playlist_truncated?
           bot.api.send_message(
             chat_id:,
-            text: t(message, :playlist_limited, YouTubeDownloader::MAX_PLAYLIST_ITEMS, downloader.playlist_total)
+            text: t(message, :playlist_limited, YouTubeDownloader::MAX_PLAYLIST_ITEMS, downloader.playlist_raw_total)
           )
         end
 
@@ -129,7 +127,10 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         Thread.new do
           downloads_mutex.synchronize do
             state = downloads[chat_id]
-            state[:thread] = Thread.current if state
+            if state
+              state[:thread] = Thread.current
+              state[:status] = :running
+            end
           end
 
           canceled = lambda do
