@@ -7,8 +7,10 @@ class YouTubeDownloader
   def initialize(bot, chat_id)
     @bot = bot
     @chat_id = chat_id
+    @playlist_truncated = false
+    @playlist_total = 0
   end
-  MAX_PLAYLIST_ITEMS = (ENV['MAX_PLAYLIST_ITEMS'] || 1000).to_i
+  MAX_PLAYLIST_ITEMS = (ENV['MAX_PLAYLIST_ITEMS'] || 50).to_i
   YTDLP = 'yt-dlp'
   COMMON_FLAGS = [
     '--ignore-errors',
@@ -23,7 +25,13 @@ class YouTubeDownloader
   ]
 
   def urls_from(url)
-    playlist?(url) ? fetch_playlist_video_urls(url) : [url]
+    if playlist?(url)
+      fetch_playlist_video_urls(url)
+    else
+      @playlist_truncated = false
+      @playlist_total = 0
+      [url]
+    end
   end
 
   def download_mp3(url)
@@ -123,7 +131,14 @@ class YouTubeDownloader
     json, err, ok = run_cmd(YTDLP, '-J', '--flat-playlist', url)
     return [] unless ok
     data = JSON.parse(json)
-    (data['entries'] || []).first(MAX_PLAYLIST_ITEMS).map { |e| entry_to_url(e) }
+    entries = (data['entries'] || [])
+    @playlist_total = entries.size
+    @playlist_truncated = entries.size > MAX_PLAYLIST_ITEMS
+    entries
+      .first(MAX_PLAYLIST_ITEMS)
+      .map { |e| entry_to_url(e) }
+      .compact
+      .uniq
   rescue => e
     warn "Playlist parse error: #{e}"
     []
@@ -136,5 +151,15 @@ class YouTubeDownloader
 
   def default_browser
     Process.uid.zero? ? nil : DEFAULT_BROWSER
+  end
+
+  public
+
+  def playlist_truncated?
+    @playlist_truncated
+  end
+
+  def playlist_total
+    @playlist_total
   end
 end
