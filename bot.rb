@@ -2,6 +2,7 @@
 require 'dotenv/load'
 require 'telegram/bot'
 require 'securerandom'
+require 'fileutils'
 require_relative 'youtube_downloader'
 require_relative 'messenger'
 require_relative 'locales'
@@ -50,6 +51,8 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         else
           bot.api.answer_callback_query(callback_query_id: message.id)
         end
+      else
+        bot.api.answer_callback_query(callback_query_id: message.id)
       end
       next
     end
@@ -75,21 +78,28 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
       over_capacity = false
       active = false
       reserved = false
+      has_stop_button = false
       downloads_mutex.synchronize do
         state = downloads[chat_id]
         active = !state.nil?
-        unless active
-          active_count = downloads.values.count
+        if active
+          has_stop_button = state[:has_stop_button] || false
+        else
+          active_count = downloads.size
           over_capacity = active_count >= MAX_CONCURRENT_DOWNLOADS
           unless over_capacity
-            downloads[chat_id] = { job_id:, cancel: false, thread: nil, status: :reserved }
+            downloads[chat_id] = { job_id:, cancel: false, has_stop_button: urls.size > 1 }
             reserved = true
           end
         end
       end
 
       if active
-        bot.api.send_message(chat_id:, text: t(message, :already_downloading))
+        if has_stop_button
+          bot.api.send_message(chat_id:, text: t(message, :already_downloading))
+        else
+          bot.api.send_message(chat_id:, text: t(message, :download_in_progress))
+        end
         next
       end
 
@@ -125,14 +135,6 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         end
 
         Thread.new do
-          downloads_mutex.synchronize do
-            state = downloads[chat_id]
-            if state
-              state[:thread] = Thread.current
-              state[:status] = :running
-            end
-          end
-
           canceled = lambda do
             downloads_mutex.synchronize do
               state = downloads[chat_id]
