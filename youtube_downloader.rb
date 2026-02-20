@@ -129,6 +129,8 @@ class YouTubeDownloader
 
   def fetch_playlist_video_urls(url)
     json, err, ok = run_cmd(YTDLP, '-J', '--flat-playlist', url)
+    @playlist_total = 0
+    @playlist_truncated = false
     return [] unless ok
     data = JSON.parse(json)
     entries = (data['entries'] || [])
@@ -148,7 +150,9 @@ class YouTubeDownloader
     return nil unless entry.is_a?(Hash)
 
     vid = entry['url'] || entry['id']
-    return nil if vid.nil? || vid.to_s.strip.empty?
+    return nil if vid.nil?
+    vid = vid.to_s
+    return nil if vid.strip.empty?
 
     vid.match?(/^https?:\/\//) ? vid : "https://www.youtube.com/watch?v=#{vid}"
   end
