@@ -1,6 +1,7 @@
 #!/usr/bin/env ruby
 require 'dotenv/load'
 require 'telegram/bot'
+require 'securerandom'
 require_relative 'youtube_downloader'
 require_relative 'messenger'
 require_relative 'locales'
@@ -9,11 +10,40 @@ require_relative 'file_worker'
 TOKEN = ENV['TELEGRAM_TOKEN'] or abort 'Set TELEGRAM_TOKEN in .env'
 PROXY = ENV['TG_PROXY']
 
+downloads = {}
+downloads_mutex = Mutex.new
+
 Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
   # determine bot username for sharing link
   me = bot.api.get_me
   bot_username = me.username
   bot.listen do |message|
+    if message.is_a?(Telegram::Bot::Types::CallbackQuery)
+      data = message.data.to_s
+      if data.start_with?('stop:')
+        job_id = data.split(':', 2)[1]
+        chat_id = message.message&.chat&.id
+        locale_message = message.message || message
+
+        canceled = false
+        downloads_mutex.synchronize do
+          state = downloads[chat_id]
+          if state && state[:job_id] == job_id
+            state[:cancel] = true
+            canceled = true
+          end
+        end
+
+        bot.api.answer_callback_query(
+          callback_query_id: message.id,
+          text: t(locale_message, :stopping),
+          show_alert: false
+        )
+        bot.api.send_message(chat_id:, text: t(locale_message, :stopping)) if canceled && chat_id
+      end
+      next
+    end
+
     next unless message.is_a?(Telegram::Bot::Types::Message)
     text = message.text.to_s.strip
     next if text.empty?
@@ -22,7 +52,6 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
 
     if text =~ %r{https?://}
       chat_id = message.chat.id
-      bot.api.send_message(chat_id:, text: t(message, :received))
       downloader = YouTubeDownloader.new(bot, chat_id)
       
       messenger  = Messenger.new
@@ -32,39 +61,100 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         next
       end
 
-      urls.each_with_index do |u, idx|
-        bot.api.send_message(chat_id:, text: t(message, :processing, idx + 1, urls.size, u)) if urls.size > 1
-        files = downloader.download_mp3(u)
-        next if files.nil?
-        files.each do |f|
-          cleanup_dir = File.join(*f.split(File::SEPARATOR)[0...2])
-          begin
-            prepared_files = FileWorker.new(f, bot, chat_id, message).process
-            
-            prepared_files.each do |prepared_file|
-              unless File.exist?(prepared_file)
-                warn "Prepared file missing, skip send: #{prepared_file}"
-                next
-              end
-              messenger.send_audio(bot.api, chat_id, prepared_file, message)
-            end
-          ensure
-            # remove the directory.
-            begin 
-              FileUtils.remove_entry(cleanup_dir)
-            rescue => e 
-              puts "Directory doesn't exist"
-            end
-          end
-        end
+      if downloader.playlist_truncated?
+        bot.api.send_message(
+          chat_id:,
+          text: t(message, :playlist_limited, YouTubeDownloader::MAX_PLAYLIST_ITEMS, downloader.playlist_total)
+        )
       end
 
-      bot.api.send_message(chat_id:, text: t(message, :done))
-      kb = [[
-        Telegram::Bot::Types::InlineKeyboardButton.new(text: "#{t(message, :text_share_btn)}", switch_inline_query: t(message, :shared_text))
-      ]]
-      markup = Telegram::Bot::Types::InlineKeyboardMarkup.new(inline_keyboard: kb)
-      bot.api.send_message(chat_id: message.chat.id, text: t(message, :share_action_text), reply_markup: markup)
+      active = nil
+      downloads_mutex.synchronize do
+        state = downloads[chat_id]
+        active = state if state && (state[:thread].nil? || state[:thread].alive?)
+      end
+
+      if active
+        bot.api.send_message(chat_id:, text: t(message, :already_downloading))
+        next
+      end
+
+      bot.api.send_message(chat_id:, text: t(message, :received))
+
+      job_id = SecureRandom.hex(6)
+      downloads_mutex.synchronize do
+        downloads[chat_id] = { job_id:, cancel: false, thread: nil }
+      end
+
+      if urls.size > 1
+        kb = [[
+          Telegram::Bot::Types::InlineKeyboardButton.new(
+            text: t(message, :stop_button),
+            callback_data: "stop:#{job_id}"
+          )
+        ]]
+        markup = Telegram::Bot::Types::InlineKeyboardMarkup.new(inline_keyboard: kb)
+        bot.api.send_message(chat_id:, text: t(message, :stop_ready), reply_markup: markup)
+      end
+
+      Thread.new do
+        downloads_mutex.synchronize do
+          state = downloads[chat_id]
+          state[:thread] = Thread.current if state
+        end
+
+        canceled = lambda do
+          downloads_mutex.synchronize do
+            state = downloads[chat_id]
+            state && state[:job_id] == job_id && state[:cancel]
+          end
+        end
+
+        begin
+          urls.each_with_index do |u, idx|
+            break if canceled.call
+            bot.api.send_message(chat_id:, text: t(message, :processing, idx + 1, urls.size, u)) if urls.size > 1
+            files = downloader.download_mp3(u)
+            next if files.nil?
+            files.each do |f|
+              break if canceled.call
+              cleanup_dir = File.join(*f.split(File::SEPARATOR)[0...2])
+              begin
+                prepared_files = FileWorker.new(f, bot, chat_id, message).process
+                
+                prepared_files.each do |prepared_file|
+                  break if canceled.call
+                  unless File.exist?(prepared_file)
+                    warn "Prepared file missing, skip send: #{prepared_file}"
+                    next
+                  end
+                  messenger.send_audio(bot.api, chat_id, prepared_file, message)
+                end
+              ensure
+                # remove the directory.
+                begin 
+                  FileUtils.remove_entry(cleanup_dir)
+                rescue => e 
+                  puts "Directory doesn't exist"
+                end
+              end
+            end
+          end
+
+          if canceled.call
+            bot.api.send_message(chat_id:, text: t(message, :stopped))
+          else
+            bot.api.send_message(chat_id:, text: t(message, :done))
+            kb = [[
+              Telegram::Bot::Types::InlineKeyboardButton.new(text: "#{t(message, :text_share_btn)}", switch_inline_query: t(message, :shared_text))
+            ]]
+            markup = Telegram::Bot::Types::InlineKeyboardMarkup.new(inline_keyboard: kb)
+            bot.api.send_message(chat_id: message.chat.id, text: t(message, :share_action_text), reply_markup: markup)
+          end
+        ensure
+          downloads_mutex.synchronize { downloads.delete(chat_id) }
+        end
+      end
     else
       bot.api.send_message(chat_id: message.chat.id, text: t(message, :start))
     end

@@ -28,7 +28,13 @@ LOCALES = {
     shared_text: "🚀 A fast bot to convert YouTube videos into MP3. 🎧 Just send a link and get audio directly in chat!",
     share_action_text: "Share the bot link with your friends ⬇️ ⬇️ ⬇️",
     send_failed: "Send failed:",
-    text_share_btn: "Share the bot ↗️"
+    text_share_btn: "Share the bot ↗️",
+    stop_button: "Stop download",
+    stop_ready: "Playlist download started. You can stop it with the button below.",
+    stopping: "Stopping… I will finish the current track and halt the playlist.",
+    stopped: "Playlist download stopped.",
+    already_downloading: "A download is already running. Use the Stop button to cancel it.",
+    playlist_limited: ->(limit, total) { "Playlist has #{total} items. I will download only the first #{limit}." }
   },
   'ru' => {
     start:         "Пришли ссылку на видео или плейлист YouTube, я верну MP3.",
@@ -46,7 +52,13 @@ LOCALES = {
     shared_text: "🚀 Удобный бот для конвертации видео с YouTube в MP3. 🎧 Отправь ссылку — и получи аудио прямо в чат!",
     share_action_text: "Поделись ссылкой на бота с друзьями ⬇️ ⬇️ ⬇️",
     send_failed: "Ошибка отправки:",
-    text_share_btn: "Поделиться ботом ↗️"
+    text_share_btn: "Поделиться ботом ↗️",
+    stop_button: "Остановить загрузку",
+    stop_ready: "Загрузка плейлиста началась. Можно остановить кнопкой ниже.",
+    stopping: "Останавливаю… Завершу текущий трек и остановлю плейлист.",
+    stopped: "Загрузка плейлиста остановлена.",
+    already_downloading: "Сейчас уже идет загрузка. Нажмите кнопку «Остановить загрузку», чтобы отменить.",
+    playlist_limited: ->(limit, total) { "В плейлисте #{total} видео. Скачаю только первые #{limit}." }
   }
 }
 
