@@ -30,14 +30,15 @@ RSpec.describe YouTubeDownloader do
     end
     
     context 'with single video URL' do
-    it 'returns array with single URL' do
-      allow(downloader).to receive(:playlist?).and_return(false)
-      
-      result = downloader.urls_from('https://www.youtube.com/watch?v=abc123')
-      expect(result).to eq(['https://www.youtube.com/watch?v=abc123'])
-      expect(downloader.playlist_truncated?).to be(false)
-      expect(downloader.playlist_total).to eq(0)
-      expect(downloader.playlist_raw_total).to eq(0)
+      it 'returns array with single URL' do
+        allow(downloader).to receive(:playlist?).and_return(false)
+        
+        result = downloader.urls_from('https://www.youtube.com/watch?v=abc123')
+        expect(result).to eq(['https://www.youtube.com/watch?v=abc123'])
+        expect(downloader.playlist_truncated?).to be(false)
+        expect(downloader.playlist_total).to eq(0)
+        expect(downloader.playlist_raw_total).to eq(0)
+      end
     end
   end
   end
