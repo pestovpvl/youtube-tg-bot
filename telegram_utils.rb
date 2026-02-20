@@ -1,7 +1,7 @@
 module TelegramUtils
   MAX_RETRY_AFTER = (ENV['MAX_RETRY_AFTER'] || 10).to_i
 
-  def self.send_message_with_retry(api, chat_id, text, reply_markup: nil, max_retries: 1)
+  def self.send_message_with_retry(api, chat_id, text, reply_markup: nil, max_retries: 1, sleep_on_retry: true)
     attempts = 0
 
     begin
@@ -13,8 +13,10 @@ module TelegramUtils
         retry_after = retry_after.to_i if retry_after
         if retry_after && retry_after > 0 && retry_after <= MAX_RETRY_AFTER && attempts < max_retries
           attempts += 1
-          sleep retry_after
-          retry
+          if sleep_on_retry
+            sleep retry_after
+            retry
+          end
         end
       end
       warn "Telegram send_message failed (chat=#{chat_id}): #{e.class}: #{e.message}"
