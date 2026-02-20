@@ -28,7 +28,7 @@ class Messenger
 
   def send_audio_fallback(api, chat_id, path, title, message, error)
     oversized = error&.error_code == 413 || error.to_s.include?('Request Entity Too Large')
-    TelegramUtils.send_message_with_retry(api, chat_id, t(message, :files_uploads_issue)) if oversized
+    TelegramUtils.send_message_with_retry(api, chat_id, t(message, :files_uploads_issue), sleep_on_retry: false) if oversized
     send_as_document(api, chat_id, path, title, message)
   end
 

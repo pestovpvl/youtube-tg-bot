@@ -9,14 +9,16 @@ module TelegramUtils
       true
     rescue Telegram::Bot::Exceptions::ResponseError => e
       if e.error_code == 429
-        retry_after = e.respond_to?(:parameters) ? e.parameters&.[]('retry_after') : nil
-        retry_after = retry_after.to_i if retry_after
-        if retry_after && retry_after > 0 && retry_after <= MAX_RETRY_AFTER && attempts < max_retries
+        retry_after = if e.respond_to?(:parameters)
+          e.parameters&.[]('retry_after')
+        else
+          nil
+        end
+        retry_after = retry_after.to_i unless retry_after.nil?
+        if retry_after && retry_after > 0 && retry_after <= MAX_RETRY_AFTER && attempts < max_retries && sleep_on_retry
           attempts += 1
-          if sleep_on_retry
-            sleep retry_after
-            retry
-          end
+          sleep retry_after
+          retry
         end
       end
       warn "Telegram send_message failed (chat=#{chat_id}): #{e.class}: #{e.message}"
