@@ -206,7 +206,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         downloads_mutex.synchronize { downloads.delete(chat_id) }
         warn "Download setup failed for chat #{chat_id}: #{e.class}: #{e.message}"
         begin
-          bot.api.send_message(chat_id:, text: t(message, :download_failed))
+          bot.api.send_message(chat_id:, text: t(locale_message, :download_failed))
         rescue => notify_error
           warn "Failed to notify user of download error for chat #{chat_id}: #{notify_error.class}: #{notify_error.message}"
         end
