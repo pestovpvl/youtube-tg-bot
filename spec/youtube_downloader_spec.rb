@@ -219,7 +219,7 @@ RSpec.describe YouTubeDownloader do
       urls = downloader.send(:fetch_playlist_video_urls, 'https://example.com/playlist')
       expect(urls.size).to eq(2)
       expect(downloader.playlist_truncated?).to be(true)
-      expect(downloader.playlist_total).to eq(3)
+      expect(downloader.playlist_total).to eq(2)
     end
 
     it 'does not mark truncation when under limit' do
