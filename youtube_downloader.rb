@@ -145,8 +145,12 @@ class YouTubeDownloader
   end
 
   def entry_to_url(entry)
+    return nil unless entry.is_a?(Hash)
+
     vid = entry['url'] || entry['id']
-    vid&.match?(/^https?:\/\//) ? vid : "https://www.youtube.com/watch?v=#{vid}"
+    return nil if vid.nil? || vid.to_s.strip.empty?
+
+    vid.match?(/^https?:\/\//) ? vid : "https://www.youtube.com/watch?v=#{vid}"
   end
 
   def default_browser

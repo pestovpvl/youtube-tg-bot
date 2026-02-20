@@ -12,6 +12,7 @@ PROXY = ENV['TG_PROXY']
 
 downloads = {}
 downloads_mutex = Mutex.new
+MAX_CONCURRENT_DOWNLOADS = (ENV['MAX_CONCURRENT_DOWNLOADS'] || 3).to_i
 
 Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
   # determine bot username for sharing link
@@ -23,7 +24,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
       if data.start_with?('stop:')
         job_id = data.split(':', 2)[1]
         chat_id = message.message&.chat&.id
-        locale_message = message.message || message
+        locale_message = message
 
         canceled = false
         downloads_mutex.synchronize do
@@ -34,12 +35,16 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           end
         end
 
-        bot.api.answer_callback_query(
-          callback_query_id: message.id,
-          text: t(locale_message, :stopping),
-          show_alert: false
-        )
-        bot.api.send_message(chat_id:, text: t(locale_message, :stopping)) if canceled && chat_id
+        if canceled
+          bot.api.answer_callback_query(
+            callback_query_id: message.id,
+            text: t(locale_message, :stopping),
+            show_alert: false
+          )
+          bot.api.send_message(chat_id:, text: t(locale_message, :stopping)) if chat_id
+        else
+          bot.api.answer_callback_query(callback_query_id: message.id)
+        end
       end
       next
     end
@@ -61,11 +66,15 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         next
       end
 
-      if downloader.playlist_truncated?
-        bot.api.send_message(
-          chat_id:,
-          text: t(message, :playlist_limited, YouTubeDownloader::MAX_PLAYLIST_ITEMS, downloader.playlist_total)
-        )
+      over_capacity = false
+      downloads_mutex.synchronize do
+        active_count = downloads.values.count { |state| state[:thread].nil? || state[:thread]&.alive? }
+        over_capacity = active_count >= MAX_CONCURRENT_DOWNLOADS
+      end
+
+      if over_capacity
+        bot.api.send_message(chat_id:, text: t(message, :server_busy, MAX_CONCURRENT_DOWNLOADS))
+        next
       end
 
       active = nil
@@ -77,6 +86,13 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
       if active
         bot.api.send_message(chat_id:, text: t(message, :already_downloading))
         next
+      end
+
+      if downloader.playlist_truncated?
+        bot.api.send_message(
+          chat_id:,
+          text: t(message, :playlist_limited, YouTubeDownloader::MAX_PLAYLIST_ITEMS, downloader.playlist_total)
+        )
       end
 
       bot.api.send_message(chat_id:, text: t(message, :received))
