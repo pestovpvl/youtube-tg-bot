@@ -9,6 +9,7 @@ class YouTubeDownloader
     @chat_id = chat_id
     @playlist_truncated = false
     @playlist_total = 0
+    @playlist_raw_total = 0
   end
   MAX_PLAYLIST_ITEMS = (ENV['MAX_PLAYLIST_ITEMS'] || 50).to_i
   YTDLP = 'yt-dlp'
@@ -30,6 +31,7 @@ class YouTubeDownloader
     else
       @playlist_truncated = false
       @playlist_total = 0
+      @playlist_raw_total = 0
       [url]
     end
   end
@@ -63,6 +65,10 @@ class YouTubeDownloader
 
   def playlist_total
     @playlist_total
+  end
+
+  def playlist_raw_total
+    @playlist_raw_total
   end
 
   private
@@ -139,11 +145,12 @@ class YouTubeDownloader
     json, err, ok = run_cmd(YTDLP, '-J', '--flat-playlist', url)
     @playlist_total = 0
     @playlist_truncated = false
+    @playlist_raw_total = 0
     return [] unless ok&.success?
     data = JSON.parse(json)
     entries = (data['entries'] || [])
-    raw_size = entries.size
-    @playlist_truncated = raw_size > MAX_PLAYLIST_ITEMS
+    @playlist_raw_total = entries.size
+    @playlist_truncated = @playlist_raw_total > MAX_PLAYLIST_ITEMS
     urls = entries
            .first(MAX_PLAYLIST_ITEMS)
            .map { |e| entry_to_url(e) }
@@ -154,6 +161,7 @@ class YouTubeDownloader
   rescue => e
     @playlist_total = 0
     @playlist_truncated = false
+    @playlist_raw_total = 0
     warn "Playlist parse error: #{e}"
     []
   end

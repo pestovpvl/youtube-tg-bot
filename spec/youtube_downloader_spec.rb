@@ -30,13 +30,16 @@ RSpec.describe YouTubeDownloader do
     end
     
     context 'with single video URL' do
-      it 'returns array with single URL' do
-        allow(downloader).to receive(:playlist?).and_return(false)
-        
-        result = downloader.urls_from('https://www.youtube.com/watch?v=abc123')
-        expect(result).to eq(['https://www.youtube.com/watch?v=abc123'])
-      end
+    it 'returns array with single URL' do
+      allow(downloader).to receive(:playlist?).and_return(false)
+      
+      result = downloader.urls_from('https://www.youtube.com/watch?v=abc123')
+      expect(result).to eq(['https://www.youtube.com/watch?v=abc123'])
+      expect(downloader.playlist_truncated?).to be(false)
+      expect(downloader.playlist_total).to eq(0)
+      expect(downloader.playlist_raw_total).to eq(0)
     end
+  end
   end
   
   describe '#playlist?' do
@@ -220,6 +223,7 @@ RSpec.describe YouTubeDownloader do
       expect(urls.size).to eq(2)
       expect(downloader.playlist_truncated?).to be(true)
       expect(downloader.playlist_total).to eq(2)
+      expect(downloader.playlist_raw_total).to eq(3)
     end
 
     it 'does not mark truncation when under limit' do
@@ -233,6 +237,7 @@ RSpec.describe YouTubeDownloader do
       expect(urls.size).to eq(2)
       expect(downloader.playlist_truncated?).to be(false)
       expect(downloader.playlist_total).to eq(2)
+      expect(downloader.playlist_raw_total).to eq(2)
     end
 
     it 'filters out nil URLs and nil entries' do
