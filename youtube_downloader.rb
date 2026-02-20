@@ -7,8 +7,11 @@ class YouTubeDownloader
   def initialize(bot, chat_id)
     @bot = bot
     @chat_id = chat_id
+    @playlist_truncated = false
+    @playlist_total = 0
+    @playlist_raw_total = 0
   end
-  MAX_PLAYLIST_ITEMS = (ENV['MAX_PLAYLIST_ITEMS'] || 1000).to_i
+  MAX_PLAYLIST_ITEMS = (ENV['MAX_PLAYLIST_ITEMS'] || 50).to_i
   YTDLP = 'yt-dlp'
   COMMON_FLAGS = [
     '--ignore-errors',
@@ -23,7 +26,14 @@ class YouTubeDownloader
   ]
 
   def urls_from(url)
-    playlist?(url) ? fetch_playlist_video_urls(url) : [url]
+    if playlist?(url)
+      fetch_playlist_video_urls(url)
+    else
+      @playlist_truncated = false
+      @playlist_total = 0
+      @playlist_raw_total = 0
+      [url]
+    end
   end
 
   def download_mp3(url)
@@ -47,6 +57,18 @@ class YouTubeDownloader
       end
     end
     Dir.glob(File.join(dir, '*.mp3'))
+  end
+
+  def playlist_truncated?
+    @playlist_truncated
+  end
+
+  def playlist_total
+    @playlist_total
+  end
+
+  def playlist_raw_total
+    @playlist_raw_total
   end
 
   private
@@ -116,25 +138,47 @@ class YouTubeDownloader
 
   def playlist_valid?(url)
     json, _err, ok = run_cmd(YTDLP, '-J', '--flat-playlist', url)
-    ok && json.include?('"entries":')
+    ok&.success? && json.include?('"entries":')
   end
 
   def fetch_playlist_video_urls(url)
-    json, err, ok = run_cmd(YTDLP, '-J', '--flat-playlist', url)
-    return [] unless ok
+    json, _err, ok = run_cmd(YTDLP, '-J', '--flat-playlist', url)
+    @playlist_total = 0
+    @playlist_truncated = false
+    @playlist_raw_total = 0
+    return [] unless ok&.success?
     data = JSON.parse(json)
-    (data['entries'] || []).first(MAX_PLAYLIST_ITEMS).map { |e| entry_to_url(e) }
+    entries = (data['entries'] || [])
+    @playlist_raw_total = entries.size
+    @playlist_truncated = @playlist_raw_total > MAX_PLAYLIST_ITEMS
+    urls = entries
+           .first(MAX_PLAYLIST_ITEMS)
+           .map { |e| entry_to_url(e) }
+           .compact
+           .uniq
+    @playlist_total = urls.size
+    urls
   rescue => e
+    @playlist_total = 0
+    @playlist_truncated = false
+    @playlist_raw_total = 0
     warn "Playlist parse error: #{e}"
     []
   end
 
   def entry_to_url(entry)
+    return nil unless entry.is_a?(Hash)
+
     vid = entry['url'] || entry['id']
-    vid&.match?(/^https?:\/\//) ? vid : "https://www.youtube.com/watch?v=#{vid}"
+    return nil if vid.nil?
+    vid = vid.to_s
+    return nil if vid.strip.empty?
+
+    vid.match?(/^https?:\/\//) ? vid : "https://www.youtube.com/watch?v=#{vid}"
   end
 
   def default_browser
     Process.uid.zero? ? nil : DEFAULT_BROWSER
   end
+
 end

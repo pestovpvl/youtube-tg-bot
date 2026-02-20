@@ -1,19 +1,57 @@
 #!/usr/bin/env ruby
 require 'dotenv/load'
 require 'telegram/bot'
+require 'fileutils'
 require_relative 'youtube_downloader'
 require_relative 'messenger'
 require_relative 'locales'
 require_relative 'file_worker'
+require_relative 'download_manager'
 
 TOKEN = ENV['TELEGRAM_TOKEN'] or abort 'Set TELEGRAM_TOKEN in .env'
 PROXY = ENV['TG_PROXY']
+
+MAX_CONCURRENT_DOWNLOADS = (ENV['MAX_CONCURRENT_DOWNLOADS'] || 3).to_i
+Thread.report_on_exception = true
+downloads = DownloadManager.new(max_concurrent: MAX_CONCURRENT_DOWNLOADS)
 
 Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
   # determine bot username for sharing link
   me = bot.api.get_me
   bot_username = me.username
   bot.listen do |message|
+    if message.is_a?(Telegram::Bot::Types::CallbackQuery)
+      data = message.data.to_s
+      if data.start_with?('stop:')
+        job_id = data.split(':', 2)[1]
+        chat_id = message.message&.chat&.id
+        locale_message = message
+
+        unless chat_id
+          bot.api.answer_callback_query(callback_query_id: message.id)
+          next
+        end
+
+        cancel_result = downloads.cancel(chat_id, job_id, message.from&.id)
+        if cancel_result == :canceled
+          bot.api.answer_callback_query(
+            callback_query_id: message.id,
+            text: t(locale_message, :stopping),
+            show_alert: false
+          )
+        else
+          bot.api.answer_callback_query(
+            callback_query_id: message.id,
+            text: t(locale_message, :stop_not_found),
+            show_alert: false
+          )
+        end
+      else
+        bot.api.answer_callback_query(callback_query_id: message.id)
+      end
+      next
+    end
+
     next unless message.is_a?(Telegram::Bot::Types::Message)
     text = message.text.to_s.strip
     next if text.empty?
@@ -22,49 +60,133 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
 
     if text =~ %r{https?://}
       chat_id = message.chat.id
-      bot.api.send_message(chat_id:, text: t(message, :received))
+      locale_message = message
       downloader = YouTubeDownloader.new(bot, chat_id)
-      
       messenger  = Messenger.new
-      urls = downloader.urls_from(text)
-      if urls.empty?
-        bot.api.send_message(chat_id:, text: t(message, :failed))
+
+      active = false
+      reserved = false
+      has_stop_button = false
+      user_id = message.from&.id
+      reserve_status, state = downloads.reserve(chat_id, user_id)
+      active = reserve_status == :active
+      reserved = reserve_status == :reserved
+      has_stop_button = state && state[:has_stop_button] || false
+
+      if active
+        if has_stop_button
+          bot.api.send_message(chat_id:, text: t(message, :already_downloading))
+        else
+          bot.api.send_message(chat_id:, text: t(message, :download_in_progress))
+        end
         next
       end
 
-      urls.each_with_index do |u, idx|
-        bot.api.send_message(chat_id:, text: t(message, :processing, idx + 1, urls.size, u)) if urls.size > 1
-        files = downloader.download_mp3(u)
-        next if files.nil?
-        files.each do |f|
-          cleanup_dir = File.join(*f.split(File::SEPARATOR)[0...2])
-          begin
-            prepared_files = FileWorker.new(f, bot, chat_id, message).process
-            
-            prepared_files.each do |prepared_file|
-              unless File.exist?(prepared_file)
-                warn "Prepared file missing, skip send: #{prepared_file}"
-                next
-              end
-              messenger.send_audio(bot.api, chat_id, prepared_file, message)
-            end
-          ensure
-            # remove the directory.
-            begin 
-              FileUtils.remove_entry(cleanup_dir)
-            rescue => e 
-              puts "Directory doesn't exist"
-            end
-          end
-        end
+      unless reserved
+        bot.api.send_message(chat_id:, text: t(message, :server_busy, MAX_CONCURRENT_DOWNLOADS))
+        next
       end
 
-      bot.api.send_message(chat_id:, text: t(message, :done))
-      kb = [[
-        Telegram::Bot::Types::InlineKeyboardButton.new(text: "#{t(message, :text_share_btn)}", switch_inline_query: t(message, :shared_text))
-      ]]
-      markup = Telegram::Bot::Types::InlineKeyboardMarkup.new(inline_keyboard: kb)
-      bot.api.send_message(chat_id: message.chat.id, text: t(message, :share_action_text), reply_markup: markup)
+      job_id = state[:job_id]
+      begin
+        urls = downloader.urls_from(text)
+        if urls.empty?
+          downloads.finish(chat_id)
+          bot.api.send_message(chat_id:, text: t(locale_message, :failed))
+          next
+        end
+
+        downloads.set_has_stop_button(chat_id, urls.size > 1)
+
+        if downloader.playlist_truncated?
+          bot.api.send_message(
+            chat_id:,
+            text: t(locale_message, :playlist_limited, YouTubeDownloader::MAX_PLAYLIST_ITEMS, downloader.playlist_raw_total)
+          )
+        end
+
+        bot.api.send_message(chat_id:, text: t(locale_message, :received))
+
+        if urls.size > 1
+          kb = [[
+            Telegram::Bot::Types::InlineKeyboardButton.new(
+              text: t(locale_message, :stop_button),
+              callback_data: "stop:#{job_id}"
+            )
+          ]]
+          markup = Telegram::Bot::Types::InlineKeyboardMarkup.new(inline_keyboard: kb)
+          bot.api.send_message(chat_id:, text: t(locale_message, :stop_ready), reply_markup: markup)
+        end
+
+        worker_message = locale_message
+        Thread.new do
+          canceled = lambda do
+            downloads.canceled?(chat_id, job_id)
+          end
+
+          begin
+            urls.each_with_index do |u, idx|
+              break if canceled.call
+              bot.api.send_message(chat_id:, text: t(locale_message, :processing, idx + 1, urls.size, u)) if urls.size > 1
+              files = downloader.download_mp3(u)
+              next if files.nil?
+              files.each do |f|
+                break if canceled.call
+                cleanup_dir = File.join(*f.split(File::SEPARATOR)[0...2])
+                begin
+                  prepared_files = FileWorker.new(f, bot, chat_id, worker_message).process
+                  
+                  prepared_files.each do |prepared_file|
+                    break if canceled.call
+                    unless File.exist?(prepared_file)
+                      warn "Prepared file missing, skip send: #{prepared_file}"
+                      next
+                    end
+                    messenger.send_audio(bot.api, chat_id, prepared_file, worker_message)
+                  end
+                ensure
+                  # remove the directory.
+                  begin
+                    FileUtils.remove_entry(cleanup_dir)
+                  rescue Errno::ENOENT
+                    warn "Cleanup directory does not exist: #{cleanup_dir}"
+                  rescue => e
+                    warn "Failed to remove cleanup directory #{cleanup_dir}: #{e.class}: #{e.message}"
+                  end
+                end
+              end
+            end
+
+            if canceled.call
+              bot.api.send_message(chat_id:, text: t(locale_message, :stopped))
+            else
+              bot.api.send_message(chat_id:, text: t(locale_message, :done))
+              kb = [[
+                Telegram::Bot::Types::InlineKeyboardButton.new(text: "#{t(locale_message, :text_share_btn)}", switch_inline_query: t(locale_message, :shared_text))
+              ]]
+              markup = Telegram::Bot::Types::InlineKeyboardMarkup.new(inline_keyboard: kb)
+              bot.api.send_message(chat_id:, text: t(locale_message, :share_action_text), reply_markup: markup)
+            end
+          rescue => e
+            warn "Download processing failed for chat #{chat_id}: #{e.class}: #{e.message}"
+            begin
+              bot.api.send_message(chat_id:, text: t(locale_message, :download_failed))
+            rescue => notify_error
+              warn "Failed to notify user of download error for chat #{chat_id}: #{notify_error.class}: #{notify_error.message}"
+            end
+          ensure
+            downloads.finish(chat_id)
+          end
+        end
+      rescue => e
+        downloads.finish(chat_id)
+        warn "Download setup failed for chat #{chat_id}: #{e.class}: #{e.message}"
+        begin
+          bot.api.send_message(chat_id:, text: t(locale_message, :download_failed))
+        rescue => notify_error
+          warn "Failed to notify user of download error for chat #{chat_id}: #{notify_error.class}: #{notify_error.message}"
+        end
+      end
     else
       bot.api.send_message(chat_id: message.chat.id, text: t(message, :start))
     end
