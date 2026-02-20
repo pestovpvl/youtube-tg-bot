@@ -72,9 +72,8 @@ class FileWorker
 
   # Notify user that a file will be split into multiple parts.
   def send_chunking_notice(parts)
-    TelegramUtils.send_message_with_retry(@bot.api, @chat_id, t(@message, :splitting_audio, parts))
-  rescue => e
-    warn "Cannot send chunking notice: #{e}"
+    success = TelegramUtils.send_message_with_retry(@bot.api, @chat_id, t(@message, :splitting_audio, parts))
+    warn 'Cannot send chunking notice' unless success
   end
 
   def build_output_pattern(file)

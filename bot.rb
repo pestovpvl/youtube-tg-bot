@@ -77,9 +77,9 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
 
       if active
         if has_stop_button
-          TelegramUtils.send_message_with_retry(bot.api, chat_id, t(message, :already_downloading))
+          TelegramUtils.send_message_with_retry(bot.api, chat_id, t(message, :already_downloading), sleep_on_retry: false)
         else
-          TelegramUtils.send_message_with_retry(bot.api, chat_id, t(message, :download_in_progress))
+          TelegramUtils.send_message_with_retry(bot.api, chat_id, t(message, :download_in_progress), sleep_on_retry: false)
         end
         next
       end
@@ -88,7 +88,8 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         TelegramUtils.send_message_with_retry(
           bot.api,
           chat_id,
-          t(message, :server_busy, MAX_CONCURRENT_DOWNLOADS)
+          t(message, :server_busy, MAX_CONCURRENT_DOWNLOADS),
+          sleep_on_retry: false
         )
         next
       end
@@ -98,7 +99,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         urls = downloader.urls_from(text)
         if urls.empty?
           downloads.finish(chat_id)
-          TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :failed))
+          TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :failed), sleep_on_retry: false)
           next
         end
 
@@ -108,11 +109,12 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           TelegramUtils.send_message_with_retry(
             bot.api,
             chat_id,
-            t(locale_message, :playlist_limited, YouTubeDownloader::MAX_PLAYLIST_ITEMS, downloader.playlist_raw_total)
+            t(locale_message, :playlist_limited, YouTubeDownloader::MAX_PLAYLIST_ITEMS, downloader.playlist_raw_total),
+            sleep_on_retry: false
           )
         end
 
-        TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :received))
+        TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :received), sleep_on_retry: false)
 
         if urls.size > 1
           kb = [[
@@ -126,7 +128,8 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
             bot.api,
             chat_id,
             t(locale_message, :stop_ready),
-            reply_markup: markup
+            reply_markup: markup,
+            sleep_on_retry: false
           )
         end
 
@@ -205,13 +208,13 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         downloads.finish(chat_id)
         warn "Download setup failed for chat #{chat_id}: #{e.class}: #{e.message}"
         begin
-          TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :download_failed))
+          TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :download_failed), sleep_on_retry: false)
         rescue => notify_error
           warn "Failed to notify user of download error for chat #{chat_id}: #{notify_error.class}: #{notify_error.message}"
         end
       end
     else
-      TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t(message, :start))
+      TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t(message, :start), sleep_on_retry: false)
     end
   end
 end
