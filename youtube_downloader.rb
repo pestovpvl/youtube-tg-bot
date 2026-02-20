@@ -142,13 +142,15 @@ class YouTubeDownloader
     return [] unless ok&.success?
     data = JSON.parse(json)
     entries = (data['entries'] || [])
-    @playlist_total = entries.size
-    @playlist_truncated = entries.size > MAX_PLAYLIST_ITEMS
-    entries
-      .first(MAX_PLAYLIST_ITEMS)
-      .map { |e| entry_to_url(e) }
-      .compact
-      .uniq
+    raw_size = entries.size
+    @playlist_truncated = raw_size > MAX_PLAYLIST_ITEMS
+    urls = entries
+           .first(MAX_PLAYLIST_ITEMS)
+           .map { |e| entry_to_url(e) }
+           .compact
+           .uniq
+    @playlist_total = urls.size
+    urls
   rescue => e
     @playlist_total = 0
     @playlist_truncated = false

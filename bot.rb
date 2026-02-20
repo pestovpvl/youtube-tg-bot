@@ -13,6 +13,7 @@ PROXY = ENV['TG_PROXY']
 downloads = {}
 downloads_mutex = Mutex.new
 MAX_CONCURRENT_DOWNLOADS = (ENV['MAX_CONCURRENT_DOWNLOADS'] || 3).to_i
+Thread.report_on_exception = true
 
 Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
   # determine bot username for sharing link
@@ -46,7 +47,6 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
             text: t(locale_message, :stopping),
             show_alert: false
           )
-          bot.api.send_message(chat_id:, text: t(locale_message, :stopping)) if chat_id
         else
           bot.api.answer_callback_query(callback_query_id: message.id)
         end
@@ -140,37 +140,37 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           end
 
           begin
-          urls.each_with_index do |u, idx|
-            break if canceled.call
-            bot.api.send_message(chat_id:, text: t(message, :processing, idx + 1, urls.size, u)) if urls.size > 1
-            files = downloader.download_mp3(u)
-            next if files.nil?
-            files.each do |f|
+            urls.each_with_index do |u, idx|
               break if canceled.call
-              cleanup_dir = File.join(*f.split(File::SEPARATOR)[0...2])
-              begin
-                prepared_files = FileWorker.new(f, bot, chat_id, message).process
-                
-                prepared_files.each do |prepared_file|
-                  break if canceled.call
-                  unless File.exist?(prepared_file)
-                    warn "Prepared file missing, skip send: #{prepared_file}"
-                    next
-                  end
-                  messenger.send_audio(bot.api, chat_id, prepared_file, message)
-                end
-              ensure
-                # remove the directory.
+              bot.api.send_message(chat_id:, text: t(message, :processing, idx + 1, urls.size, u)) if urls.size > 1
+              files = downloader.download_mp3(u)
+              next if files.nil?
+              files.each do |f|
+                break if canceled.call
+                cleanup_dir = File.join(*f.split(File::SEPARATOR)[0...2])
                 begin
-                  FileUtils.remove_entry(cleanup_dir)
-                rescue Errno::ENOENT
-                  warn "Cleanup directory does not exist: #{cleanup_dir}"
-                rescue => e
-                  warn "Failed to remove cleanup directory #{cleanup_dir}: #{e.class}: #{e.message}"
+                  prepared_files = FileWorker.new(f, bot, chat_id, message).process
+                  
+                  prepared_files.each do |prepared_file|
+                    break if canceled.call
+                    unless File.exist?(prepared_file)
+                      warn "Prepared file missing, skip send: #{prepared_file}"
+                      next
+                    end
+                    messenger.send_audio(bot.api, chat_id, prepared_file, message)
+                  end
+                ensure
+                  # remove the directory.
+                  begin
+                    FileUtils.remove_entry(cleanup_dir)
+                  rescue Errno::ENOENT
+                    warn "Cleanup directory does not exist: #{cleanup_dir}"
+                  rescue => e
+                    warn "Failed to remove cleanup directory #{cleanup_dir}: #{e.class}: #{e.message}"
+                  end
                 end
               end
             end
-          end
 
             if canceled.call
               bot.api.send_message(chat_id:, text: t(message, :stopped))
@@ -195,7 +195,12 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         end
       rescue => e
         downloads_mutex.synchronize { downloads.delete(chat_id) }
-        raise e
+        warn "Download setup failed for chat #{chat_id}: #{e.class}: #{e.message}"
+        begin
+          bot.api.send_message(chat_id:, text: t(message, :download_failed))
+        rescue => notify_error
+          warn "Failed to notify user of download error for chat #{chat_id}: #{notify_error.class}: #{notify_error.message}"
+        end
       end
     else
       bot.api.send_message(chat_id: message.chat.id, text: t(message, :start))
