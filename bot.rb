@@ -36,7 +36,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         canceled = false
         downloads_mutex.synchronize do
           state = downloads[chat_id]
-          if state && state[:job_id] == job_id
+          if state && state[:job_id] == job_id && state[:user_id] == message.from&.id
             state[:cancel] = true
             canceled = true
           end
@@ -84,6 +84,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
       active = false
       reserved = false
       has_stop_button = false
+      user_id = message.from&.id
       downloads_mutex.synchronize do
         state = downloads[chat_id]
         active = !state.nil?
@@ -92,7 +93,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         else
           active_count = downloads.size
           unless active_count >= MAX_CONCURRENT_DOWNLOADS
-            downloads[chat_id] = { job_id:, cancel: false, has_stop_button: urls.size > 1 }
+            downloads[chat_id] = { job_id:, cancel: false, has_stop_button: urls.size > 1, user_id: user_id }
             reserved = true
           end
         end
@@ -133,6 +134,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           bot.api.send_message(chat_id:, text: t(locale_message, :stop_ready), reply_markup: markup)
         end
 
+        worker_message = locale_message
         Thread.new do
           canceled = lambda do
             downloads_mutex.synchronize do
@@ -151,7 +153,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
                 break if canceled.call
                 cleanup_dir = File.join(*f.split(File::SEPARATOR)[0...2])
                 begin
-                  prepared_files = FileWorker.new(f, bot, chat_id, message).process
+                  prepared_files = FileWorker.new(f, bot, chat_id, worker_message).process
                   
                   prepared_files.each do |prepared_file|
                     break if canceled.call
@@ -159,7 +161,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
                       warn "Prepared file missing, skip send: #{prepared_file}"
                       next
                     end
-                    messenger.send_audio(bot.api, chat_id, prepared_file, locale_message)
+                    messenger.send_audio(bot.api, chat_id, prepared_file, worker_message)
                   end
                 ensure
                   # remove the directory.
