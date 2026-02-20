@@ -100,31 +100,32 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         next
       end
 
-      if downloader.playlist_truncated?
-        bot.api.send_message(
-          chat_id:,
-          text: t(message, :playlist_limited, YouTubeDownloader::MAX_PLAYLIST_ITEMS, downloader.playlist_total)
-        )
-      end
-
-      bot.api.send_message(chat_id:, text: t(message, :received))
-
-      if urls.size > 1
-        kb = [[
-          Telegram::Bot::Types::InlineKeyboardButton.new(
-            text: t(message, :stop_button),
-            callback_data: "stop:#{job_id}"
+      begin
+        if downloader.playlist_truncated?
+          bot.api.send_message(
+            chat_id:,
+            text: t(message, :playlist_limited, YouTubeDownloader::MAX_PLAYLIST_ITEMS, downloader.playlist_total)
           )
-        ]]
-        markup = Telegram::Bot::Types::InlineKeyboardMarkup.new(inline_keyboard: kb)
-        bot.api.send_message(chat_id:, text: t(message, :stop_ready), reply_markup: markup)
-      end
-
-      Thread.new do
-        downloads_mutex.synchronize do
-          state = downloads[chat_id]
-          state[:thread] = Thread.current if state
         end
+
+        bot.api.send_message(chat_id:, text: t(message, :received))
+
+        if urls.size > 1
+          kb = [[
+            Telegram::Bot::Types::InlineKeyboardButton.new(
+              text: t(message, :stop_button),
+              callback_data: "stop:#{job_id}"
+            )
+          ]]
+          markup = Telegram::Bot::Types::InlineKeyboardMarkup.new(inline_keyboard: kb)
+          bot.api.send_message(chat_id:, text: t(message, :stop_ready), reply_markup: markup)
+        end
+
+        Thread.new do
+          downloads_mutex.synchronize do
+            state = downloads[chat_id]
+            state[:thread] = Thread.current if state
+          end
 
         canceled = lambda do
           downloads_mutex.synchronize do
@@ -155,10 +156,12 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
                 end
               ensure
                 # remove the directory.
-                begin 
+                begin
                   FileUtils.remove_entry(cleanup_dir)
-                rescue => e 
-                  puts "Directory doesn't exist"
+                rescue Errno::ENOENT
+                  warn "Cleanup directory does not exist: #{cleanup_dir}"
+                rescue => e
+                  warn "Failed to remove cleanup directory #{cleanup_dir}: #{e.class}: #{e.message}"
                 end
               end
             end
@@ -177,6 +180,10 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         ensure
           downloads_mutex.synchronize { downloads.delete(chat_id) }
         end
+        end
+      rescue => e
+        downloads_mutex.synchronize { downloads.delete(chat_id) }
+        raise e
       end
     else
       bot.api.send_message(chat_id: message.chat.id, text: t(message, :start))

@@ -124,14 +124,14 @@ class YouTubeDownloader
 
   def playlist_valid?(url)
     json, _err, ok = run_cmd(YTDLP, '-J', '--flat-playlist', url)
-    ok && json.include?('"entries":')
+    ok&.success? && json.include?('"entries":')
   end
 
   def fetch_playlist_video_urls(url)
     json, err, ok = run_cmd(YTDLP, '-J', '--flat-playlist', url)
     @playlist_total = 0
     @playlist_truncated = false
-    return [] unless ok
+    return [] unless ok&.success?
     data = JSON.parse(json)
     entries = (data['entries'] || [])
     @playlist_total = entries.size
