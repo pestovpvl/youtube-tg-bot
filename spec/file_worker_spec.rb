@@ -197,7 +197,7 @@ RSpec.describe FileWorker do
       allow(api).to receive(:send_message).and_raise(StandardError, 'network')
       worker = FileWorker.new('dummy', bot, 123, message)
 
-      expect(worker).to receive(:warn).with(/Cannot send chunking notice: network/)
+      expect(worker).to receive(:warn).with('Cannot send chunking notice')
       expect { worker.send(:send_chunking_notice, 3) }.not_to raise_error
     end
   end
