@@ -165,8 +165,8 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
                       warn "Prepared file missing, skip send: #{prepared_file}"
                       next
                     end
-                    messenger.send_audio(bot.api, chat_id, prepared_file, worker_message)
-                    sent_any_audio = true
+                    sent_ok = messenger.send_audio(bot.api, chat_id, prepared_file, worker_message)
+                    sent_any_audio ||= !!sent_ok
                   end
                 ensure
                   # remove the directory.
@@ -184,7 +184,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
             if canceled.call
               TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :stopped), sleep_on_retry: false)
             elsif !sent_any_audio
-              TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :failed), sleep_on_retry: false)
+              TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :download_failed), sleep_on_retry: false)
             else
               TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :done), sleep_on_retry: false)
               kb = [[
