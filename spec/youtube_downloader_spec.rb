@@ -158,6 +158,12 @@ RSpec.describe YouTubeDownloader do
       result = downloader.send(:failure_message, error)
       expect(result).to include('YouTube only exposed image formats')
     end
+
+    it 'returns specific message when JavaScript runtime is missing' do
+      error = 'WARNING: No supported JavaScript runtime could be found. YouTube extraction without a JS runtime has been deprecated.'
+      result = downloader.send(:failure_message, error)
+      expect(result).to include('Install Node.js')
+    end
     
     it 'returns original error message for other errors' do
       error = 'Some other error'
