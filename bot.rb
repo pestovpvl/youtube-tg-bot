@@ -139,6 +139,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
             downloads.canceled?(chat_id, job_id)
           end
           sent_any_audio = false
+          had_download_failure = false
 
           begin
             urls.each_with_index do |u, idx|
@@ -152,7 +153,10 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
                 )
               end
               files = downloader.download_mp3(u)
-              next if files.nil?
+              if files.nil?
+                had_download_failure = true
+                next
+              end
               files.each do |f|
                 break if canceled.call
                 cleanup_dir = File.join(*f.split(File::SEPARATOR)[0...2])
@@ -183,7 +187,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
 
             if canceled.call
               TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :stopped), sleep_on_retry: false)
-            elsif !sent_any_audio
+            elsif !sent_any_audio && !had_download_failure
               TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :download_failed), sleep_on_retry: false)
             else
               TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :done), sleep_on_retry: false)
