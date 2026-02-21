@@ -189,6 +189,12 @@ RSpec.describe YouTubeDownloader do
       result = downloader.send(:failure_message, error)
       expect(result).to include('Install Node.js')
     end
+
+    it 'returns specific message for YouTube bot challenge' do
+      error = "ERROR: Sign in to confirm you're not a bot"
+      result = downloader.send(:failure_message, error)
+      expect(result).to include('Refresh cookies')
+    end
     
     it 'returns original error message for other errors' do
       error = 'Some other error'
