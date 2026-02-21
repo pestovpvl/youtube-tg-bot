@@ -154,9 +154,9 @@ RSpec.describe YouTubeDownloader do
       expect(downloader.send(:missing_js_runtime?, output)).to be true
     end
 
-    it 'returns true for deprecated no-JS-runtime message' do
+    it 'returns false for deprecated no-JS-runtime message alone' do
       output = 'YouTube extraction without a JS runtime has been deprecated'
-      expect(downloader.send(:missing_js_runtime?, output)).to be true
+      expect(downloader.send(:missing_js_runtime?, output)).to be false
     end
 
     it 'returns false for unrelated output' do
@@ -185,7 +185,7 @@ RSpec.describe YouTubeDownloader do
     end
 
     it 'returns specific message when JavaScript runtime is missing' do
-      error = 'WARNING: No supported JavaScript runtime could be found. YouTube extraction without a JS runtime has been deprecated.'
+      error = 'WARNING: No supported JavaScript runtime could be found.'
       result = downloader.send(:failure_message, error)
       expect(result).to include('Install Node.js')
     end
