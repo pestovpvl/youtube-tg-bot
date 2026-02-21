@@ -138,6 +138,8 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           canceled = lambda do
             downloads.canceled?(chat_id, job_id)
           end
+          sent_any_audio = false
+          had_download_failure = false
 
           begin
             urls.each_with_index do |u, idx|
@@ -151,7 +153,10 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
                 )
               end
               files = downloader.download_mp3(u)
-              next if files.nil?
+              if files.nil?
+                had_download_failure = true
+                next
+              end
               files.each do |f|
                 break if canceled.call
                 cleanup_dir = File.join(*f.split(File::SEPARATOR)[0...2])
@@ -164,7 +169,8 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
                       warn "Prepared file missing, skip send: #{prepared_file}"
                       next
                     end
-                    messenger.send_audio(bot.api, chat_id, prepared_file, worker_message)
+                    sent_ok = messenger.send_audio(bot.api, chat_id, prepared_file, worker_message)
+                    sent_any_audio ||= !!sent_ok
                   end
                 ensure
                   # remove the directory.
@@ -181,7 +187,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
 
             if canceled.call
               TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :stopped), sleep_on_retry: false)
-            else
+            elsif sent_any_audio
               TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :done), sleep_on_retry: false)
               kb = [[
                 Telegram::Bot::Types::InlineKeyboardButton.new(text: "#{t(locale_message, :text_share_btn)}", switch_inline_query: t(locale_message, :shared_text))
@@ -194,6 +200,8 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
                 reply_markup: markup,
                 sleep_on_retry: false
               )
+            elsif !had_download_failure
+              TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :download_failed), sleep_on_retry: false)
             end
           rescue => e
             warn "Download processing failed for chat #{chat_id}: #{e.class}: #{e.message}"
