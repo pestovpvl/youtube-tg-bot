@@ -1,6 +1,6 @@
 FROM ruby:3.1-slim
 
-ARG YTDLP_VERSION=2026.01.15
+ARG YTDLP_VERSION=2026.2.4
 
 # Install system dependencies:
 # - build tools

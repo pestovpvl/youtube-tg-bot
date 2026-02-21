@@ -54,7 +54,7 @@ MAX_RETRY_AFTER – max retry delay (seconds) for Telegram 429 responses before 
 - If yt-dlp reports `No supported JavaScript runtime could be found`, install Node.js in your runtime/container and retry. You can verify with:
   `node -v && yt-dlp --version`
 - Docker image pins `yt-dlp` via `YTDLP_VERSION` build arg for reproducible builds. Update it when YouTube extraction changes:
-  `docker build --build-arg YTDLP_VERSION=YYYY.MM.DD .`
+  `docker build --build-arg YTDLP_VERSION=YYYY.M.D .`
 - If yt-dlp reports `HTTP Error 403: Forbidden`, make sure you are logged into YouTube in the browser whose cookies are used (`chrome` by default). The bot will automatically retry the download with alternate player clients, but a valid session may still be required for age- or region-gated videos.
 - If yt-dlp says that only image formats are available, the video is likely blocked for your account or region. Try downloading it manually with `yt-dlp` first to ensure your browser cookies are valid.
 
