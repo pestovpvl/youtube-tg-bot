@@ -16,6 +16,7 @@ class YouTubeDownloader
   COMMON_FLAGS = [
     '--ignore-errors',
     '--no-progress',
+    '--js-runtimes', 'node',
     '--extract-audio',
     '--audio-format', 'mp3',
     '--audio-quality', '0'
@@ -119,11 +120,21 @@ class YouTubeDownloader
 
   def failure_message(err)
     return 'yt-dlp failed to download the audio.' if err.nil? || err.empty?
+    if missing_js_runtime?(err)
+      return 'No supported JavaScript runtime found for yt-dlp. Install Node.js in the runtime environment and retry.'
+    end
     if err.include?('Only images are available for download')
       'YouTube only exposed image formats for this URL. The video might be blocked or require a logged-in session.'
     else
       err
     end
+  end
+
+  def missing_js_runtime?(output)
+    return false if output.nil? || output.empty?
+
+    output.include?('No supported JavaScript runtime') ||
+      output.include?('without a JS runtime has been deprecated')
   end
 
   def tmp_dir
