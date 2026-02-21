@@ -13,14 +13,6 @@ class YouTubeDownloader
   end
   MAX_PLAYLIST_ITEMS = (ENV['MAX_PLAYLIST_ITEMS'] || 50).to_i
   YTDLP = 'yt-dlp'
-  COMMON_FLAGS = [
-    '--ignore-errors',
-    '--no-progress',
-    '--js-runtimes', 'node',
-    '--extract-audio',
-    '--audio-format', 'mp3',
-    '--audio-quality', '0'
-  ]
   DEFAULT_BROWSER = 'chrome'
   FALLBACK_EXTRACTOR_ARGS = [
     '--extractor-args', 'youtube:player_client=android'
@@ -40,7 +32,7 @@ class YouTubeDownloader
   def download_mp3(url)
     dir = tmp_dir
     template = File.join(dir, '%(title)s.%(ext)s')
-    args = COMMON_FLAGS + cookie_flags + ['-o', template, '--no-playlist', url]
+    args = common_flags + cookie_flags + ['-o', template, '--no-playlist', url]
     _out, err, status = run_cmd(YTDLP, *args)
     unless status.success?
       if http_403?(err)
@@ -123,6 +115,9 @@ class YouTubeDownloader
     if missing_js_runtime?(err)
       return 'No supported JavaScript runtime found for yt-dlp. Install Node.js in the runtime environment and retry.'
     end
+    if bot_challenge?(err)
+      return 'YouTube asks to sign in before download. Refresh cookies and configure YTDLP_COOKIES_FILE or YTDLP_BROWSER.'
+    end
     if err.include?('Only images are available for download')
       'YouTube only exposed image formats for this URL. The video might be blocked or require a logged-in session.'
     else
@@ -134,6 +129,31 @@ class YouTubeDownloader
     return false if output.nil? || output.empty?
 
     output.include?('No supported JavaScript runtime could be found')
+  end
+
+  def bot_challenge?(output)
+    return false if output.nil? || output.empty?
+
+    output.include?("Sign in to confirm you’re not a bot") ||
+      output.include?("Sign in to confirm you're not a bot")
+  end
+
+  def common_flags
+    [
+      '--ignore-errors',
+      '--no-progress',
+      '--js-runtimes', js_runtime,
+      '--extract-audio',
+      '--audio-format', 'mp3',
+      '--audio-quality', '0'
+    ]
+  end
+
+  def js_runtime
+    configured = ENV['YTDLP_JS_RUNTIME']&.strip
+    return configured unless configured.nil? || configured.empty?
+
+    File.executable?('/usr/bin/node') ? 'node:/usr/bin/node' : 'node'
   end
 
   def tmp_dir
