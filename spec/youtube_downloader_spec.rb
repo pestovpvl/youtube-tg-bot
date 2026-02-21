@@ -193,7 +193,19 @@ RSpec.describe YouTubeDownloader do
     it 'returns specific message for YouTube bot challenge' do
       error = "ERROR: Sign in to confirm you're not a bot"
       result = downloader.send(:failure_message, error)
-      expect(result).to include('Refresh cookies')
+      expect(result).to include('cookies are invalid or expired')
+    end
+
+    it 'returns specific message for invalid cookies' do
+      error = 'WARNING: [youtube] The provided YouTube account cookies are no longer valid.'
+      result = downloader.send(:failure_message, error)
+      expect(result).to include('cookies are invalid or expired')
+    end
+
+    it 'returns specific message for challenge solver failures' do
+      error = 'WARNING: [youtube] n challenge solving failed: Some formats may be missing.'
+      result = downloader.send(:failure_message, error)
+      expect(result).to include('challenge solver failed')
     end
     
     it 'returns original error message for other errors' do
