@@ -133,8 +133,7 @@ class YouTubeDownloader
   def missing_js_runtime?(output)
     return false if output.nil? || output.empty?
 
-    output.include?('No supported JavaScript runtime') ||
-      output.include?('without a JS runtime has been deprecated')
+    output.include?('No supported JavaScript runtime could be found')
   end
 
   def tmp_dir
