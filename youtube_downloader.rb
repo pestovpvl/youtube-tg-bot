@@ -112,11 +112,14 @@ class YouTubeDownloader
 
   def failure_message(err)
     return 'yt-dlp failed to download the audio.' if err.nil? || err.empty?
+    if cookies_invalid?(err) || bot_challenge?(err)
+      return 'YouTube cookies are invalid or expired. Refresh cookies and configure YTDLP_COOKIES_FILE or YTDLP_BROWSER.'
+    end
+    if challenge_solver_failed?(err)
+      return 'YouTube challenge solver failed. Use Node.js 20+ and install yt-dlp[default] in the runtime image.'
+    end
     if missing_js_runtime?(err)
       return 'No supported JavaScript runtime found for yt-dlp. Install Node.js in the runtime environment and retry.'
-    end
-    if bot_challenge?(err)
-      return 'YouTube asks to sign in before download. Refresh cookies and configure YTDLP_COOKIES_FILE or YTDLP_BROWSER.'
     end
     if err.include?('Only images are available for download')
       'YouTube only exposed image formats for this URL. The video might be blocked or require a logged-in session.'
@@ -136,6 +139,18 @@ class YouTubeDownloader
 
     output.include?("Sign in to confirm you’re not a bot") ||
       output.include?("Sign in to confirm you're not a bot")
+  end
+
+  def cookies_invalid?(output)
+    return false if output.nil? || output.empty?
+
+    output.include?('The provided YouTube account cookies are no longer valid')
+  end
+
+  def challenge_solver_failed?(output)
+    return false if output.nil? || output.empty?
+
+    output.include?('challenge solving failed')
   end
 
   def common_flags
