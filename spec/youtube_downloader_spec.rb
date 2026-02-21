@@ -172,6 +172,46 @@ RSpec.describe YouTubeDownloader do
       expect(downloader.send(:missing_js_runtime?, nil)).to be false
     end
   end
+
+  describe '#cookies_invalid?' do
+    it 'returns true for invalid cookies message' do
+      output = 'WARNING: [youtube] The provided YouTube account cookies are no longer valid.'
+      expect(downloader.send(:cookies_invalid?, output)).to be true
+    end
+
+    it 'returns false for unrelated output' do
+      output = 'HTTP Error 404: Not Found'
+      expect(downloader.send(:cookies_invalid?, output)).to be false
+    end
+
+    it 'returns false for empty input' do
+      expect(downloader.send(:cookies_invalid?, '')).to be false
+    end
+
+    it 'returns false for nil input' do
+      expect(downloader.send(:cookies_invalid?, nil)).to be false
+    end
+  end
+
+  describe '#challenge_solver_failed?' do
+    it 'returns true for challenge solver failure message' do
+      output = 'WARNING: [youtube] n challenge solving failed: Some formats may be missing.'
+      expect(downloader.send(:challenge_solver_failed?, output)).to be true
+    end
+
+    it 'returns false for unrelated output' do
+      output = 'HTTP Error 404: Not Found'
+      expect(downloader.send(:challenge_solver_failed?, output)).to be false
+    end
+
+    it 'returns false for empty input' do
+      expect(downloader.send(:challenge_solver_failed?, '')).to be false
+    end
+
+    it 'returns false for nil input' do
+      expect(downloader.send(:challenge_solver_failed?, nil)).to be false
+    end
+  end
   
   describe '#failure_message' do
     it 'returns generic message for nil error' do
