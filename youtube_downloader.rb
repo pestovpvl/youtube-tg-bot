@@ -112,8 +112,11 @@ class YouTubeDownloader
 
   def failure_message(err)
     return 'yt-dlp failed to download the audio.' if err.nil? || err.empty?
-    if cookies_invalid?(err) || bot_challenge?(err)
+    if cookies_invalid?(err)
       return 'YouTube cookies are invalid or expired. Refresh cookies and configure YTDLP_COOKIES_FILE or YTDLP_BROWSER.'
+    end
+    if bot_challenge?(err)
+      return 'YouTube requires sign-in or bot verification. Provide valid cookies via YTDLP_COOKIES_FILE or YTDLP_BROWSER and retry.'
     end
     if challenge_solver_failed?(err)
       return 'YouTube challenge solver failed. Use Node.js 20+ and install yt-dlp[default] in the runtime image.'
