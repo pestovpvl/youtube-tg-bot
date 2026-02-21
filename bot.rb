@@ -187,9 +187,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
 
             if canceled.call
               TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :stopped), sleep_on_retry: false)
-            elsif !sent_any_audio && !had_download_failure
-              TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :download_failed), sleep_on_retry: false)
-            else
+            elsif sent_any_audio
               TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :done), sleep_on_retry: false)
               kb = [[
                 Telegram::Bot::Types::InlineKeyboardButton.new(text: "#{t(locale_message, :text_share_btn)}", switch_inline_query: t(locale_message, :shared_text))
@@ -202,6 +200,8 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
                 reply_markup: markup,
                 sleep_on_retry: false
               )
+            elsif !had_download_failure
+              TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :download_failed), sleep_on_retry: false)
             end
           rescue => e
             warn "Download processing failed for chat #{chat_id}: #{e.class}: #{e.message}"
