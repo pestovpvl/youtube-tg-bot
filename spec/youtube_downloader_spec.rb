@@ -147,6 +147,31 @@ RSpec.describe YouTubeDownloader do
       expect(downloader.send(:http_403?, nil)).to be_nil
     end
   end
+
+  describe '#missing_js_runtime?' do
+    it 'returns true for missing runtime message' do
+      output = 'WARNING: No supported JavaScript runtime could be found'
+      expect(downloader.send(:missing_js_runtime?, output)).to be true
+    end
+
+    it 'returns true for deprecated no-JS-runtime message' do
+      output = 'YouTube extraction without a JS runtime has been deprecated'
+      expect(downloader.send(:missing_js_runtime?, output)).to be true
+    end
+
+    it 'returns false for unrelated output' do
+      output = 'HTTP Error 404: Not Found'
+      expect(downloader.send(:missing_js_runtime?, output)).to be false
+    end
+
+    it 'returns false for empty input' do
+      expect(downloader.send(:missing_js_runtime?, '')).to be false
+    end
+
+    it 'returns false for nil input' do
+      expect(downloader.send(:missing_js_runtime?, nil)).to be false
+    end
+  end
   
   describe '#failure_message' do
     it 'returns generic message for nil error' do
