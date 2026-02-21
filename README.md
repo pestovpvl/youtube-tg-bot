@@ -51,7 +51,7 @@ MAX_RETRY_AFTER – max retry delay (seconds) for Telegram 429 responses before 
 
 ## Troubleshooting
 
-- If yt-dlp reports `No supported JavaScript runtime could be found`, install Node.js in your runtime/container and retry. You can verify with:
+- If yt-dlp reports `No supported JavaScript runtime could be found`, install Node.js 20+ in your runtime/container and retry. For pip installs, use `yt-dlp[default]` so EJS challenge scripts are available. You can verify with:
   `node -v && yt-dlp --version`
 - Docker image pins `yt-dlp` via `YTDLP_VERSION` build arg for reproducible builds. Update it when YouTube extraction changes:
   `docker build --build-arg YTDLP_VERSION=YYYY.M.D .`
