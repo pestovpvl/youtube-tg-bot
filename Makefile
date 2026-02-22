@@ -63,9 +63,14 @@ refresh-check-cron:
 	@CRON_SCHEDULE="$${CRON_SCHEDULE:-0 * * * *}"; \
 	CRON_LOG="$${CRON_LOG:-/var/log/audio-tube-bot-refresh-check.log}"; \
 	LINE="$$CRON_SCHEDULE PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin [ -d '$(PWD)' ] && cd '$(PWD)' && make refresh-check >> $$CRON_LOG 2>&1 # AUDIO_TUBE_BOT_REFRESH_CHECK"; \
-	( crontab -l 2>/dev/null | grep -v "AUDIO_TUBE_BOT_REFRESH_CHECK" ; echo "$$LINE" ) | crontab -; \
-	echo "Installed cron entry:"; \
-	echo "$$LINE"
+	if ( crontab -l 2>/dev/null | grep -v "AUDIO_TUBE_BOT_REFRESH_CHECK" ; echo "$$LINE" ) | crontab -; then \
+		echo "Installed cron entry:"; \
+		echo "$$LINE"; \
+	else \
+		STATUS=$$?; \
+		echo "Failed to install cron entry (crontab exit code $$STATUS)" >&2; \
+		exit $$STATUS; \
+	fi
 
 # Show currently installed refresh-check cron entry
 refresh-check-cron-show:
