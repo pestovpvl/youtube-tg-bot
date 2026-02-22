@@ -12,35 +12,53 @@ set -euo pipefail
 # 13 - unknown yt-dlp failure
 
 SERVICE="${SERVICE:-poller}"
-CHECK_URL="${CHECK_URL:-https://www.youtube.com/watch?v=1H_S6kdVaWQ}"
+DEFAULT_CHECK_URL="https://www.youtube.com/watch?v=1H_S6kdVaWQ"
+CHECK_URL="${CHECK_URL:-${DEFAULT_CHECK_URL}}"
 COOKIES_PATH="${COOKIES_PATH:-/app/cookies.txt}"
 
 echo "[refresh-check] service=${SERVICE}"
 echo "[refresh-check] cookies=${COOKIES_PATH}"
 echo "[refresh-check] url=${CHECK_URL}"
+if [ "${CHECK_URL}" = "${DEFAULT_CHECK_URL}" ]; then
+  echo "[refresh-check] note: using default CHECK_URL; set CHECK_URL to a known-accessible video for your region/account if needed."
+fi
+
+if ! [[ "${SERVICE}" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
+  echo "[refresh-check] ERROR: invalid SERVICE value '${SERVICE}'."
+  exit 2
+fi
+
+if ! [[ "${CHECK_URL}" =~ ^https?:// ]] || ! [[ "${CHECK_URL}" =~ (youtube\.com|youtu\.be) ]]; then
+  echo "[refresh-check] ERROR: CHECK_URL must be a YouTube http(s) URL."
+  exit 2
+fi
 
 if ! command -v docker >/dev/null 2>&1; then
   echo "[refresh-check] ERROR: docker is not installed."
   exit 2
 fi
 
-if ! docker compose version >/dev/null 2>&1; then
-  echo "[refresh-check] ERROR: docker compose plugin is not available."
+if docker compose version >/dev/null 2>&1; then
+  COMPOSE=(docker compose)
+elif command -v docker-compose >/dev/null 2>&1; then
+  COMPOSE=(docker-compose)
+else
+  echo "[refresh-check] ERROR: neither 'docker compose' nor 'docker-compose' is available."
   exit 2
 fi
 
-if ! docker compose ps --status running --services | grep -qx "${SERVICE}"; then
+if ! "${COMPOSE[@]}" ps --status running --services | grep -qx "${SERVICE}"; then
   echo "[refresh-check] ERROR: service '${SERVICE}' is not running. Start it with: docker compose up -d ${SERVICE}"
   exit 3
 fi
 
-if ! docker compose exec -T "${SERVICE}" test -s "${COOKIES_PATH}"; then
+if ! "${COMPOSE[@]}" exec -T "${SERVICE}" test -s "${COOKIES_PATH}"; then
   echo "[refresh-check] ERROR: cookies file missing/empty at ${COOKIES_PATH} inside container."
   exit 4
 fi
 
 set +e
-OUTPUT="$(docker compose exec -T "${SERVICE}" yt-dlp --cookies "${COOKIES_PATH}" -F "${CHECK_URL}" 2>&1)"
+OUTPUT="$("${COMPOSE[@]}" exec -T "${SERVICE}" yt-dlp --cookies "${COOKIES_PATH}" -F "${CHECK_URL}" 2>&1)"
 STATUS=$?
 set -e
 
@@ -61,13 +79,12 @@ if echo "${OUTPUT}" | grep -Eiq "Only images are available for download"; then
   exit 12
 fi
 
-if echo "${OUTPUT}" | grep -Eiq "Available formats for"; then
-  echo "[refresh-check] RESULT: OK (cookies look valid)."
-  exit 0
-fi
-
 if [ "${STATUS}" -eq 0 ]; then
-  echo "[refresh-check] RESULT: OK (yt-dlp command succeeded)."
+  if echo "${OUTPUT}" | grep -Eiq "Available formats for"; then
+    echo "[refresh-check] RESULT: OK (cookies look valid)."
+  else
+    echo "[refresh-check] RESULT: OK (yt-dlp command succeeded)."
+  fi
   exit 0
 fi
 
