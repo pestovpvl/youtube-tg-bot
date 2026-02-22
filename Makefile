@@ -1,6 +1,6 @@
 # Audio Tube Bot Makefile
 
-.PHONY: test test-coverage lint clean install test-setup
+.PHONY: test test-coverage lint clean install test-setup refresh-check refresh-check-cron refresh-check-cron-show
 
 # Install dependencies
 install:
@@ -46,3 +46,27 @@ clean:
 
 # Development workflow
 dev: test-setup test-coverage
+
+# Validate YouTube cookies inside running poller container
+# Optional vars:
+# - SERVICE=poller
+# - CHECK_URL=https://www.youtube.com/watch?v=...
+# - COOKIES_PATH=/app/cookies.txt
+refresh-check:
+	./scripts/refresh_check.sh
+
+# Install hourly cron check (logs to /var/log/audio-tube-bot-refresh-check.log)
+# Optional vars:
+# - CRON_SCHEDULE="0 * * * *"
+# - CRON_LOG=/var/log/audio-tube-bot-refresh-check.log
+refresh-check-cron:
+	@CRON_SCHEDULE="$${CRON_SCHEDULE:-0 * * * *}"; \
+	CRON_LOG="$${CRON_LOG:-/var/log/audio-tube-bot-refresh-check.log}"; \
+	LINE="$$CRON_SCHEDULE cd $(PWD) && make refresh-check >> $$CRON_LOG 2>&1"; \
+	( crontab -l 2>/dev/null | grep -v "make refresh-check" ; echo "$$LINE" ) | crontab -; \
+	echo "Installed cron entry:"; \
+	echo "$$LINE"
+
+# Show currently installed refresh-check cron entry
+refresh-check-cron-show:
+	@crontab -l 2>/dev/null | grep "make refresh-check" || echo "No refresh-check cron entry found."
