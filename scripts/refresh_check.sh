@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Exit codes:
+# 0  - success
+# 2  - docker/docker compose is unavailable
+# 3  - target service is not running
+# 4  - cookies file is missing or empty in container
+# 10 - cookies invalid/expired or sign-in challenge
+# 11 - JS runtime/challenge solver issue
+# 12 - only image formats available (no playable media)
+# 13 - unknown yt-dlp failure
+
 SERVICE="${SERVICE:-poller}"
 CHECK_URL="${CHECK_URL:-https://www.youtube.com/watch?v=1H_S6kdVaWQ}"
 COOKIES_PATH="${COOKIES_PATH:-/app/cookies.txt}"
