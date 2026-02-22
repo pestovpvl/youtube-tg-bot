@@ -53,7 +53,7 @@ dev: test-setup test-coverage
 # - CHECK_URL=https://www.youtube.com/watch?v=...
 # - COOKIES_PATH=/app/cookies.txt
 refresh-check:
-	./scripts/refresh_check.sh
+	SERVICE="$(SERVICE)" CHECK_URL="$(CHECK_URL)" COOKIES_PATH="$(COOKIES_PATH)" ./scripts/refresh_check.sh
 
 # Install hourly cron check (logs to /var/log/audio-tube-bot-refresh-check.log)
 # Optional vars:
@@ -62,11 +62,12 @@ refresh-check:
 refresh-check-cron:
 	@CRON_SCHEDULE="$${CRON_SCHEDULE:-0 * * * *}"; \
 	CRON_LOG="$${CRON_LOG:-/var/log/audio-tube-bot-refresh-check.log}"; \
-	LINE="$$CRON_SCHEDULE cd $(PWD) && make refresh-check >> $$CRON_LOG 2>&1"; \
-	( crontab -l 2>/dev/null | grep -v "make refresh-check" ; echo "$$LINE" ) | crontab -; \
+	MARKER="# AUDIO_TUBE_BOT_REFRESH_CHECK"; \
+	LINE="$$CRON_SCHEDULE PATH=/usr/local/bin:/usr/bin:/bin [ -d '$(PWD)' ] && cd '$(PWD)' && make refresh-check >> $$CRON_LOG 2>&1 $$MARKER"; \
+	( crontab -l 2>/dev/null | grep -v "AUDIO_TUBE_BOT_REFRESH_CHECK" ; echo "$$LINE" ) | crontab -; \
 	echo "Installed cron entry:"; \
 	echo "$$LINE"
 
 # Show currently installed refresh-check cron entry
 refresh-check-cron-show:
-	@crontab -l 2>/dev/null | grep "make refresh-check" || echo "No refresh-check cron entry found."
+	@crontab -l 2>/dev/null | grep "AUDIO_TUBE_BOT_REFRESH_CHECK" || echo "No refresh-check cron entry found."

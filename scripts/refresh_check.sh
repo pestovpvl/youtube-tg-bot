@@ -19,19 +19,19 @@ if ! docker compose ps --status running --services | grep -qx "${SERVICE}"; then
   exit 3
 fi
 
-if ! docker compose exec -T "${SERVICE}" sh -lc "[ -s '${COOKIES_PATH}' ]"; then
+if ! docker compose exec -T "${SERVICE}" test -s "${COOKIES_PATH}"; then
   echo "[refresh-check] ERROR: cookies file missing/empty at ${COOKIES_PATH} inside container."
   exit 4
 fi
 
 set +e
-OUTPUT="$(docker compose exec -T "${SERVICE}" sh -lc "yt-dlp --cookies '${COOKIES_PATH}' -F '${CHECK_URL}' 2>&1")"
+OUTPUT="$(docker compose exec -T "${SERVICE}" yt-dlp --cookies "${COOKIES_PATH}" -F "${CHECK_URL}" 2>&1)"
 STATUS=$?
 set -e
 
 echo "${OUTPUT}"
 
-if echo "${OUTPUT}" | grep -Eiq "Sign in to confirm|cookies are no longer valid|provided YouTube account cookies"; then
+if echo "${OUTPUT}" | grep -Eiq "Sign in to confirm|cookies are no longer valid|The provided YouTube account cookies are no longer valid"; then
   echo "[refresh-check] RESULT: FAIL (cookies invalid/expired or sign-in challenge). Refresh cookies.txt."
   exit 10
 fi
@@ -46,7 +46,7 @@ if echo "${OUTPUT}" | grep -Eiq "Only images are available for download"; then
   exit 12
 fi
 
-if echo "${OUTPUT}" | grep -Eq "Available formats for"; then
+if echo "${OUTPUT}" | grep -Eiq "Available formats for"; then
   echo "[refresh-check] RESULT: OK (cookies look valid)."
   exit 0
 fi
