@@ -14,6 +14,11 @@ if ! command -v docker >/dev/null 2>&1; then
   exit 2
 fi
 
+if ! docker compose version >/dev/null 2>&1; then
+  echo "[refresh-check] ERROR: docker compose plugin is not available."
+  exit 2
+fi
+
 if ! docker compose ps --status running --services | grep -qx "${SERVICE}"; then
   echo "[refresh-check] ERROR: service '${SERVICE}' is not running. Start it with: docker compose up -d ${SERVICE}"
   exit 3
