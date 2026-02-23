@@ -32,7 +32,7 @@ if ! [[ "${SERVICE}" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
   exit 6
 fi
 
-if ! [[ "${CHECK_URL}" =~ ^https?:// ]] || ! [[ "${CHECK_URL}" =~ (youtube\.com|youtu\.be) ]]; then
+if ! [[ "${CHECK_URL}" =~ ^https?://([^/]+\.)?(youtube\.com|youtu\.be)/ ]]; then
   echo "[refresh-check] ERROR: CHECK_URL must be a YouTube http(s) URL."
   exit 6
 fi

@@ -1,6 +1,6 @@
 # Audio Tube Bot Makefile
 
-.PHONY: test test-coverage lint clean install test-setup refresh-check refresh-check-cron refresh-check-cron-show
+.PHONY: test test-coverage lint clean install test-setup refresh-check refresh-check-cron refresh-check-cron-show dev test-file test-focus
 
 # Install dependencies
 install:
