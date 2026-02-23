@@ -36,8 +36,8 @@ if ! [[ "${CHECK_URL}" =~ ^https?:// ]] || ! [[ "${CHECK_URL}" =~ (youtube\.com|
   exit 6
 fi
 
-if [[ -z "${COOKIES_PATH}" ]] || [[ "${COOKIES_PATH}" != /* ]] || [[ "${COOKIES_PATH}" == *".."* ]] || [[ "${COOKIES_PATH}" == "~"* ]] || [[ "${COOKIES_PATH}" == *'$'* ]]; then
-  echo "[refresh-check] ERROR: COOKIES_PATH must be an absolute path and must not contain '..', '~', or '$'."
+if [[ -z "${COOKIES_PATH}" ]] || [[ "${COOKIES_PATH}" != /* ]] || [[ "${COOKIES_PATH}" == *".."* ]] || [[ "${COOKIES_PATH}" == "~"* ]]; then
+  echo "[refresh-check] ERROR: COOKIES_PATH must be an absolute path and must not contain '..' or '~'."
   exit 6
 fi
 
@@ -70,7 +70,7 @@ else
   fi
 fi
 
-if ! "${COMPOSE[@]}" exec -T "${SERVICE}" sh -lc "command -v yt-dlp >/dev/null 2>&1"; then
+if ! "${COMPOSE[@]}" exec -T "${SERVICE}" yt-dlp --version >/dev/null 2>&1; then
   echo "[refresh-check] ERROR: yt-dlp is not installed in service '${SERVICE}' container."
   exit 5
 fi
