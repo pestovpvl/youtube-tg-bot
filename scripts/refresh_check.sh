@@ -6,6 +6,7 @@ set -euo pipefail
 # 2  - docker/docker compose is unavailable
 # 3  - target service is not running
 # 4  - cookies file is missing or empty in container
+# 5  - yt-dlp is missing in container
 # 10 - cookies invalid/expired or sign-in challenge
 # 11 - JS runtime/challenge solver issue
 # 12 - only image formats available (no playable media)
@@ -33,6 +34,11 @@ if ! [[ "${CHECK_URL}" =~ ^https?:// ]] || ! [[ "${CHECK_URL}" =~ (youtube\.com|
   exit 2
 fi
 
+if [[ -z "${COOKIES_PATH}" ]] || [[ "${COOKIES_PATH}" != /* ]] || [[ "${COOKIES_PATH}" == *".."* ]]; then
+  echo "[refresh-check] ERROR: COOKIES_PATH must be an absolute path and must not contain '..'."
+  exit 2
+fi
+
 if ! command -v docker >/dev/null 2>&1; then
   echo "[refresh-check] ERROR: docker is not installed."
   exit 2
@@ -48,8 +54,13 @@ else
 fi
 
 if ! "${COMPOSE[@]}" ps --status running --services | grep -qx "${SERVICE}"; then
-  echo "[refresh-check] ERROR: service '${SERVICE}' is not running. Start it with: docker compose up -d ${SERVICE}"
+  echo "[refresh-check] ERROR: service '${SERVICE}' is not running. Start it with: ${COMPOSE[*]} up -d ${SERVICE}"
   exit 3
+fi
+
+if ! "${COMPOSE[@]}" exec -T "${SERVICE}" sh -lc "command -v yt-dlp >/dev/null 2>&1"; then
+  echo "[refresh-check] ERROR: yt-dlp is not installed in service '${SERVICE}' container."
+  exit 5
 fi
 
 if ! "${COMPOSE[@]}" exec -T "${SERVICE}" test -s "${COOKIES_PATH}"; then
