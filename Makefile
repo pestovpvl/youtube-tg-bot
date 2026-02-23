@@ -55,7 +55,7 @@ dev: test-setup test-coverage
 refresh-check:
 	SERVICE="$(SERVICE)" CHECK_URL="$(CHECK_URL)" COOKIES_PATH="$(COOKIES_PATH)" ./scripts/refresh_check.sh
 
-# Install hourly cron check (logs to /var/log/audio-tube-bot-refresh-check.log)
+# Install cron check (runs hourly by default, logs to /var/log/audio-tube-bot-refresh-check.log)
 # Optional vars:
 # - CRON_SCHEDULE="0 * * * *"
 # - CRON_LOG=/var/log/audio-tube-bot-refresh-check.log
