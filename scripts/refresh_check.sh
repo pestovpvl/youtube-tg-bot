@@ -11,6 +11,7 @@ set -euo pipefail
 # 11 - JS runtime/challenge solver issue
 # 12 - only image formats available (no playable media)
 # 13 - unknown yt-dlp failure
+# Note: exit codes 1 and 6-9 are intentionally unused/reserved for future expansion.
 
 SERVICE="${SERVICE:-poller}"
 DEFAULT_CHECK_URL="https://www.youtube.com/watch?v=1H_S6kdVaWQ"
@@ -71,7 +72,7 @@ fi
 set +e
 OUTPUT="$("${COMPOSE[@]}" exec -T "${SERVICE}" yt-dlp --cookies "${COOKIES_PATH}" -F "${CHECK_URL}" 2>&1)"
 STATUS=$?
-set -e
+set -euo pipefail
 
 echo "${OUTPUT}"
 
