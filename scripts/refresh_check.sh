@@ -35,8 +35,8 @@ if ! [[ "${CHECK_URL}" =~ ^https?:// ]] || ! [[ "${CHECK_URL}" =~ (youtube\.com|
   exit 2
 fi
 
-if [[ -z "${COOKIES_PATH}" ]] || [[ "${COOKIES_PATH}" != /* ]] || [[ "${COOKIES_PATH}" == *".."* ]]; then
-  echo "[refresh-check] ERROR: COOKIES_PATH must be an absolute path and must not contain '..'."
+if [[ -z "${COOKIES_PATH}" ]] || [[ "${COOKIES_PATH}" != /* ]] || [[ "${COOKIES_PATH}" == *".."* ]] || [[ "${COOKIES_PATH}" == "~"* ]] || [[ "${COOKIES_PATH}" == *'$'* ]]; then
+  echo "[refresh-check] ERROR: COOKIES_PATH must be an absolute path and must not contain '..', '~', or '$'."
   exit 2
 fi
 
@@ -76,7 +76,7 @@ set -euo pipefail
 
 echo "${OUTPUT}"
 
-if echo "${OUTPUT}" | grep -Eiq "Sign in to confirm|cookies are no longer valid|The provided YouTube account cookies are no longer valid"; then
+if echo "${OUTPUT}" | grep -Eiq "Sign in to confirm|The provided YouTube account cookies are no longer valid"; then
   echo "[refresh-check] RESULT: FAIL (cookies invalid/expired or sign-in challenge). Refresh cookies.txt."
   exit 10
 fi
