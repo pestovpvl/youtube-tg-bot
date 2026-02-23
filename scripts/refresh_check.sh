@@ -19,6 +19,7 @@ DEFAULT_CHECK_URL="https://www.youtube.com/watch?v=1H_S6kdVaWQ"
 CHECK_URL="${CHECK_URL:-${DEFAULT_CHECK_URL}}"
 COOKIES_PATH="${COOKIES_PATH:-/app/cookies.txt}"
 
+echo "[refresh-check] $(date -u +"%Y-%m-%d %H:%M:%S UTC")"
 echo "[refresh-check] service=${SERVICE}"
 echo "[refresh-check] cookies=${COOKIES_PATH}"
 echo "[refresh-check] url=${CHECK_URL}"
