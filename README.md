@@ -57,6 +57,8 @@ MAX_RETRY_AFTER – max retry delay (seconds) for Telegram 429 responses before 
   `docker build --build-arg YTDLP_VERSION=YYYY.M.D .`
 - If yt-dlp reports `HTTP Error 403: Forbidden`, make sure you are logged into YouTube in the browser whose cookies are used (`chrome` by default). The bot will automatically retry the download with alternate player clients, but a valid session may still be required for age- or region-gated videos.
 - If yt-dlp says that only image formats are available, the video is likely blocked for your account or region. Try downloading it manually with `yt-dlp` first to ensure your browser cookies are valid.
+- To quickly validate current cookies inside Docker, run `make refresh-check`.
+- To automate checks via cron (hourly by default, customizable via `CRON_SCHEDULE`) with log output, run `make refresh-check-cron` and inspect with `make refresh-check-cron-show`.
 
 ## License
 
