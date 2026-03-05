@@ -364,28 +364,34 @@ RSpec.describe YouTubeDownloader do
     end
   end
 
-  describe '#remove_cookie_flags' do
-    it 'removes browser cookies flag' do
-      args = ['--cookies-from-browser', 'chrome', '--foo']
-      expect(downloader.send(:remove_cookie_flags, args)).to eq(['--foo'])
+  describe '#attempt_fallbacks' do
+    it 'uses tv fallback when cookies are present' do
+      args = ['--cookies', '/tmp/c.txt', '--foo']
+      expect(downloader.send(:attempt_fallbacks, args)).to eq([
+        ['--cookies', '/tmp/c.txt', '--foo', '--extractor-args', 'youtube:player_client=tv']
+      ])
     end
 
-    it 'removes cookies file flag' do
-      args = ['--cookies', '/tmp/c.txt', '--bar']
-      expect(downloader.send(:remove_cookie_flags, args)).to eq(['--bar'])
-    end
-
-    it 'removes both when present in any order' do
-      args = ['--cookies-from-browser', 'chrome', '--cookies', '/tmp/c.txt', '--baz']
-      expect(downloader.send(:remove_cookie_flags, args)).to eq(['--baz'])
-
-      args2 = ['--cookies', '/tmp/c.txt', '--cookies-from-browser', 'chrome', '--baz']
-      expect(downloader.send(:remove_cookie_flags, args2)).to eq(['--baz'])
-    end
-
-    it 'keeps args untouched when none present' do
+    it 'uses android and ios fallbacks when cookies are not present' do
       args = ['--foo', 'bar']
-      expect(downloader.send(:remove_cookie_flags, args)).to eq(args)
+      expect(downloader.send(:attempt_fallbacks, args)).to eq([
+        ['--foo', 'bar', '--extractor-args', 'youtube:player_client=android'],
+        ['--foo', 'bar', '--extractor-args', 'youtube:player_client=ios']
+      ])
+    end
+  end
+
+  describe '#cookie_flags_present?' do
+    it 'returns true when --cookies is present' do
+      expect(downloader.send(:cookie_flags_present?, ['--cookies', '/tmp/c.txt'])).to be true
+    end
+
+    it 'returns true when --cookies-from-browser is present' do
+      expect(downloader.send(:cookie_flags_present?, ['--cookies-from-browser', 'chrome'])).to be true
+    end
+
+    it 'returns false when no cookie flags are present' do
+      expect(downloader.send(:cookie_flags_present?, ['--foo', 'bar'])).to be false
     end
   end
 end
