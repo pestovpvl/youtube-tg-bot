@@ -14,9 +14,9 @@ class YouTubeDownloader
   MAX_PLAYLIST_ITEMS = (ENV['MAX_PLAYLIST_ITEMS'] || 50).to_i
   YTDLP = 'yt-dlp'
   DEFAULT_BROWSER = 'chrome'
-  FALLBACK_EXTRACTOR_ARGS = [
-    '--extractor-args', 'youtube:player_client=android'
-  ]
+  FALLBACK_ANDROID_ARGS = ['--extractor-args', 'youtube:player_client=android']
+  FALLBACK_IOS_ARGS = ['--extractor-args', 'youtube:player_client=ios']
+  FALLBACK_TV_ARGS = ['--extractor-args', 'youtube:player_client=tv']
 
   def urls_from(url)
     if playlist?(url)
@@ -91,23 +91,14 @@ class YouTubeDownloader
   end
 
   def attempt_fallbacks(args)
-    [
-      remove_cookie_flags(args) + FALLBACK_EXTRACTOR_ARGS,
-      args + ['--extractor-args', 'youtube:player_client=ios']
-    ]
-  end
-
-  def remove_cookie_flags(args)
-    pruned = args.dup
-    browser_idx = pruned.index('--cookies-from-browser')
-    file_idx = pruned.index('--cookies')
-
-    [[browser_idx, 2], [file_idx, 2]]
-      .select { |idx, _| idx }
-      .sort_by { |idx, _| -idx }
-      .each { |idx, len| pruned.slice!(idx, len) }
-
-    pruned
+    if cookie_flags_present?(args)
+      [args + FALLBACK_TV_ARGS]
+    else
+      [
+        args + FALLBACK_ANDROID_ARGS,
+        args + FALLBACK_IOS_ARGS
+      ]
+    end
   end
 
   def failure_message(err)
@@ -119,7 +110,7 @@ class YouTubeDownloader
       return 'YouTube requires sign-in or bot verification. Provide valid cookies via YTDLP_COOKIES_FILE or YTDLP_BROWSER and retry.'
     end
     if challenge_solver_failed?(err)
-      return 'YouTube challenge solver failed. Use Node.js 20+ and install yt-dlp[default] in the runtime image.'
+      return 'YouTube challenge solver failed. Ensure Node.js 20+ is available and update yt-dlp (preferably nightly builds) in the runtime image.'
     end
     if missing_js_runtime?(err)
       return 'No supported JavaScript runtime found for yt-dlp. Install Node.js in the runtime environment and retry.'
@@ -171,7 +162,11 @@ class YouTubeDownloader
     configured = ENV['YTDLP_JS_RUNTIME']&.strip
     return configured unless configured.nil? || configured.empty?
 
-    File.executable?('/usr/bin/node') ? 'node:/usr/bin/node' : 'node'
+    'node'
+  end
+
+  def cookie_flags_present?(args)
+    args.include?('--cookies') || args.include?('--cookies-from-browser')
   end
 
   def tmp_dir
