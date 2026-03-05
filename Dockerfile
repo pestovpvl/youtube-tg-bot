@@ -1,6 +1,6 @@
 FROM ruby:3.1-slim
 
-ARG YTDLP_VERSION=2026.2.4
+ARG YTDLP_PACKAGE=yt-dlp[default]
 
 # Install system dependencies:
 # - build tools
@@ -17,7 +17,7 @@ RUN apt-get update \
     && apt-get update \
     && apt-get install -y --no-install-recommends nodejs \
     && python3 -m venv /opt/yt-dlp \
-    && /opt/yt-dlp/bin/pip install --no-cache-dir "yt-dlp[default]==${YTDLP_VERSION}" \
+    && /opt/yt-dlp/bin/pip install --pre --no-cache-dir "${YTDLP_PACKAGE}" \
     && ln -sf /opt/yt-dlp/bin/yt-dlp /usr/local/bin/yt-dlp \
     && node -e "const major = Number(process.versions.node.split('.')[0]); if (major < 20) { console.error('Error: Node.js 20 or newer is required, but detected ' + process.versions.node); process.exit(1); }" \
     && yt-dlp --version >/dev/null \
