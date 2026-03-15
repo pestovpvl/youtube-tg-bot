@@ -33,19 +33,22 @@ class YouTubeDownloader
     dir = tmp_dir
     template = File.join(dir, '%(title)s.%(ext)s')
     args = common_flags + cookie_flags + ['-o', template, '--no-playlist', url]
+    current_args = args
     _out, err, status = run_cmd(YTDLP, *args)
     unless status.success?
       if http_403?(err)
         warn 'Retrying yt-dlp download with alternate extractor args due to HTTP 403'
         attempt_fallbacks(args).each do |fallback_args|
+          current_args = fallback_args
           _out, err, status = run_cmd(YTDLP, *fallback_args)
           break if status.success?
         end
       end
 
-      if !status.success? && reloadable_session_error?(err) && cookie_flags_present?(args)
+      if !status.success? && reloadable_session_error?(err) && cookie_flags_present?(current_args)
         warn 'Retrying yt-dlp download without cookies due to invalid YouTube session state'
-        _out, err, status = run_cmd(YTDLP, *without_cookie_flags(args))
+        current_args = without_cookie_flags(current_args)
+        _out, err, status = run_cmd(YTDLP, *current_args)
       end
 
       unless status.success?
