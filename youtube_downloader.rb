@@ -44,7 +44,7 @@ class YouTubeDownloader
         _out, err, status = run_cmd(YTDLP, *current_args)
       end
 
-      if http_403?(err)
+      if !status.success? && http_403?(err)
         warn 'Retrying yt-dlp download with alternate extractor args due to HTTP 403'
         attempt_fallbacks(current_args).each do |fallback_args|
           current_args = fallback_args
