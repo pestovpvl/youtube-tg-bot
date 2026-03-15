@@ -32,10 +32,10 @@ class YouTubeDownloader
   def download_mp3(url)
     dir = tmp_dir
     template = File.join(dir, '%(title)s.%(ext)s')
-    base_args = common_flags + ['-o', template, '--no-playlist', url]
+    base_args = common_flags + ['-o', template, '--no-playlist']
     available_cookie_flags = cookie_flags
-    cookie_args = base_args + available_cookie_flags
-    current_args = base_args
+    cookie_args = append_flags(base_args + [url], available_cookie_flags)
+    current_args = base_args + [url]
     _out, err, status = run_cmd(YTDLP, *current_args)
     unless status.success?
       if !available_cookie_flags.empty?
@@ -108,11 +108,11 @@ class YouTubeDownloader
 
   def attempt_fallbacks(args)
     if cookie_flags_present?(args)
-      [args + FALLBACK_TV_ARGS]
+      [append_flags(args, FALLBACK_TV_ARGS)]
     else
       [
-        args + FALLBACK_ANDROID_ARGS,
-        args + FALLBACK_IOS_ARGS
+        append_flags(args, FALLBACK_ANDROID_ARGS),
+        append_flags(args, FALLBACK_IOS_ARGS)
       ]
     end
   end
@@ -123,7 +123,7 @@ class YouTubeDownloader
       return 'YouTube cookies are invalid or expired. Refresh cookies and configure YTDLP_COOKIES_FILE or YTDLP_BROWSER.'
     end
     if reloadable_session_error?(err)
-      return 'YouTube rejected the current signed-in session. Refresh cookies or retry without cookies.'
+      return 'YouTube rejected the current playback session. Refresh cookies or retry without cookies.'
     end
     if bot_challenge?(err)
       return 'YouTube requires sign-in or bot verification. Provide valid cookies via YTDLP_COOKIES_FILE or YTDLP_BROWSER and retry.'
@@ -206,6 +206,20 @@ class YouTubeDownloader
       .each { |idx, len| pruned.slice!(idx, len) }
 
     pruned
+  end
+
+  def append_flags(args, flags)
+    return args.dup if flags.empty?
+
+    with_url_last(args) do |base_args, url|
+      base_args + flags + [url]
+    end
+  end
+
+  def with_url_last(args)
+    reordered = args.dup
+    url = reordered.pop
+    yield(reordered, url)
   end
 
   def tmp_dir

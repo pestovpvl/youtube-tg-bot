@@ -261,7 +261,7 @@ RSpec.describe YouTubeDownloader do
     it 'returns specific message for reloadable session errors' do
       error = 'ERROR: [youtube] abc123: The page needs to be reloaded.'
       result = downloader.send(:failure_message, error)
-      expect(result).to include('Refresh cookies or retry without cookies')
+      expect(result).to include('current playback session')
     end
 
     it 'returns specific message for challenge solver failures' do
@@ -388,17 +388,17 @@ RSpec.describe YouTubeDownloader do
 
   describe '#attempt_fallbacks' do
     it 'uses tv fallback when cookies are present' do
-      args = ['--cookies', '/tmp/c.txt', '--foo']
+      args = ['--cookies', '/tmp/c.txt', '--foo', 'https://www.youtube.com/watch?v=abc123']
       expect(downloader.send(:attempt_fallbacks, args)).to eq([
-        ['--cookies', '/tmp/c.txt', '--foo', '--extractor-args', 'youtube:player_client=tv']
+        ['--cookies', '/tmp/c.txt', '--foo', '--extractor-args', 'youtube:player_client=tv', 'https://www.youtube.com/watch?v=abc123']
       ])
     end
 
     it 'uses android and ios fallbacks when cookies are not present' do
-      args = ['--foo', 'bar']
+      args = ['--foo', 'bar', 'https://www.youtube.com/watch?v=abc123']
       expect(downloader.send(:attempt_fallbacks, args)).to eq([
-        ['--foo', 'bar', '--extractor-args', 'youtube:player_client=android'],
-        ['--foo', 'bar', '--extractor-args', 'youtube:player_client=ios']
+        ['--foo', 'bar', '--extractor-args', 'youtube:player_client=android', 'https://www.youtube.com/watch?v=abc123'],
+        ['--foo', 'bar', '--extractor-args', 'youtube:player_client=ios', 'https://www.youtube.com/watch?v=abc123']
       ])
     end
   end
@@ -457,7 +457,7 @@ RSpec.describe YouTubeDownloader do
         'yt-dlp', '--ignore-errors', '--no-progress', '--js-runtimes', 'node',
         '--extract-audio', '--audio-format', 'mp3', '--audio-quality', '0',
         '-o', 'downloads/test123/%(title)s.%(ext)s', '--no-playlist',
-        'https://www.youtube.com/watch?v=abc123', '--cookies', '/tmp/cookies.txt'
+        '--cookies', '/tmp/cookies.txt', 'https://www.youtube.com/watch?v=abc123'
       ).and_return(['', '', success_status])
 
       result = downloader.download_mp3('https://www.youtube.com/watch?v=abc123')
@@ -485,7 +485,7 @@ RSpec.describe YouTubeDownloader do
         'yt-dlp', '--ignore-errors', '--no-progress', '--js-runtimes', 'node',
         '--extract-audio', '--audio-format', 'mp3', '--audio-quality', '0',
         '-o', 'downloads/test123/%(title)s.%(ext)s', '--no-playlist',
-        'https://www.youtube.com/watch?v=abc123', '--cookies', '/tmp/cookies.txt'
+        '--cookies', '/tmp/cookies.txt', 'https://www.youtube.com/watch?v=abc123'
       ).and_return(['', second_error, failure_status])
 
       expect(downloader).to receive(:run_cmd).with(
@@ -522,23 +522,22 @@ RSpec.describe YouTubeDownloader do
         'yt-dlp', '--ignore-errors', '--no-progress', '--js-runtimes', 'node',
         '--extract-audio', '--audio-format', 'mp3', '--audio-quality', '0',
         '-o', 'downloads/test123/%(title)s.%(ext)s', '--no-playlist',
-        'https://www.youtube.com/watch?v=abc123', '--cookies', '/tmp/cookies.txt'
+        '--cookies', '/tmp/cookies.txt', 'https://www.youtube.com/watch?v=abc123'
       ).and_return(['', second_error, failure_status])
 
       expect(downloader).to receive(:run_cmd).with(
         'yt-dlp', '--ignore-errors', '--no-progress', '--js-runtimes', 'node',
         '--extract-audio', '--audio-format', 'mp3', '--audio-quality', '0',
         '-o', 'downloads/test123/%(title)s.%(ext)s', '--no-playlist',
-        'https://www.youtube.com/watch?v=abc123', '--cookies', '/tmp/cookies.txt',
-        '--extractor-args', 'youtube:player_client=tv'
+        '--cookies', '/tmp/cookies.txt', '--extractor-args', 'youtube:player_client=tv',
+        'https://www.youtube.com/watch?v=abc123'
       ).and_return(['', third_error, failure_status])
 
       expect(downloader).to receive(:run_cmd).with(
         'yt-dlp', '--ignore-errors', '--no-progress', '--js-runtimes', 'node',
         '--extract-audio', '--audio-format', 'mp3', '--audio-quality', '0',
         '-o', 'downloads/test123/%(title)s.%(ext)s', '--no-playlist',
-        'https://www.youtube.com/watch?v=abc123',
-        '--extractor-args', 'youtube:player_client=tv'
+        '--extractor-args', 'youtube:player_client=tv', 'https://www.youtube.com/watch?v=abc123'
       ).and_return(['', '', success_status])
 
       result = downloader.download_mp3('https://www.youtube.com/watch?v=abc123')
