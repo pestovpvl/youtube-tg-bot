@@ -32,13 +32,21 @@ class YouTubeDownloader
   def download_mp3(url)
     dir = tmp_dir
     template = File.join(dir, '%(title)s.%(ext)s')
-    args = common_flags + cookie_flags + ['-o', template, '--no-playlist', url]
-    current_args = args
-    _out, err, status = run_cmd(YTDLP, *args)
+    base_args = common_flags + ['-o', template, '--no-playlist', url]
+    available_cookie_flags = cookie_flags
+    cookie_args = base_args + available_cookie_flags
+    current_args = base_args
+    _out, err, status = run_cmd(YTDLP, *current_args)
     unless status.success?
+      if !available_cookie_flags.empty?
+        warn 'Retrying yt-dlp download with cookies after unauthenticated attempt failed'
+        current_args = cookie_args
+        _out, err, status = run_cmd(YTDLP, *current_args)
+      end
+
       if http_403?(err)
         warn 'Retrying yt-dlp download with alternate extractor args due to HTTP 403'
-        attempt_fallbacks(args).each do |fallback_args|
+        attempt_fallbacks(current_args).each do |fallback_args|
           current_args = fallback_args
           _out, err, status = run_cmd(YTDLP, *fallback_args)
           break if status.success?
