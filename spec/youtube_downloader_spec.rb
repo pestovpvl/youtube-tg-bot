@@ -212,6 +212,22 @@ RSpec.describe YouTubeDownloader do
       expect(downloader.send(:challenge_solver_failed?, nil)).to be false
     end
   end
+
+  describe '#reloadable_session_error?' do
+    it 'returns true for page reload message' do
+      output = 'ERROR: [youtube] abc123: The page needs to be reloaded.'
+      expect(downloader.send(:reloadable_session_error?, output)).to be true
+    end
+
+    it 'returns true for unplayable playability status' do
+      output = '[debug] [youtube] abc123: web player response playability status: UNPLAYABLE'
+      expect(downloader.send(:reloadable_session_error?, output)).to be true
+    end
+
+    it 'returns false for unrelated output' do
+      expect(downloader.send(:reloadable_session_error?, 'HTTP Error 404')).to be false
+    end
+  end
   
   describe '#failure_message' do
     it 'returns generic message for nil error' do
@@ -240,6 +256,12 @@ RSpec.describe YouTubeDownloader do
       error = 'WARNING: [youtube] The provided YouTube account cookies are no longer valid.'
       result = downloader.send(:failure_message, error)
       expect(result).to include('cookies are invalid or expired')
+    end
+
+    it 'returns specific message for reloadable session errors' do
+      error = 'ERROR: [youtube] abc123: The page needs to be reloaded.'
+      result = downloader.send(:failure_message, error)
+      expect(result).to include('Refresh cookies or retry without cookies')
     end
 
     it 'returns specific message for challenge solver failures' do
@@ -392,6 +414,49 @@ RSpec.describe YouTubeDownloader do
 
     it 'returns false when no cookie flags are present' do
       expect(downloader.send(:cookie_flags_present?, ['--foo', 'bar'])).to be false
+    end
+  end
+
+  describe '#without_cookie_flags' do
+    it 'removes browser cookies flag' do
+      args = ['--cookies-from-browser', 'chrome', '--foo']
+      expect(downloader.send(:without_cookie_flags, args)).to eq(['--foo'])
+    end
+
+    it 'removes cookies file flag' do
+      args = ['--cookies', '/tmp/c.txt', '--bar']
+      expect(downloader.send(:without_cookie_flags, args)).to eq(['--bar'])
+    end
+  end
+
+  describe '#download_mp3' do
+    let(:api) { instance_double('api', send_message: nil) }
+    let(:bot) { double('bot', api: api) }
+    let(:success_status) { instance_double(Process::Status, success?: true) }
+    let(:failure_status) { instance_double(Process::Status, success?: false) }
+
+    it 'retries without cookies on reloadable session errors' do
+      allow(downloader).to receive(:tmp_dir).and_return('downloads/test123')
+      allow(downloader).to receive(:cookie_flags).and_return(['--cookies', '/tmp/cookies.txt'])
+      allow(Dir).to receive(:glob).and_return(['downloads/test123/file.mp3'])
+
+      first_error = 'ERROR: [youtube] abc123: The page needs to be reloaded.'
+      expect(downloader).to receive(:run_cmd).with(
+        'yt-dlp', '--ignore-errors', '--no-progress', '--js-runtimes', 'node',
+        '--extract-audio', '--audio-format', 'mp3', '--audio-quality', '0',
+        '--cookies', '/tmp/cookies.txt', '-o', 'downloads/test123/%(title)s.%(ext)s',
+        '--no-playlist', 'https://www.youtube.com/watch?v=abc123'
+      ).and_return(['', first_error, failure_status])
+
+      expect(downloader).to receive(:run_cmd).with(
+        'yt-dlp', '--ignore-errors', '--no-progress', '--js-runtimes', 'node',
+        '--extract-audio', '--audio-format', 'mp3', '--audio-quality', '0',
+        '-o', 'downloads/test123/%(title)s.%(ext)s', '--no-playlist',
+        'https://www.youtube.com/watch?v=abc123'
+      ).and_return(['', '', success_status])
+
+      result = downloader.download_mp3('https://www.youtube.com/watch?v=abc123')
+      expect(result).to eq(['downloads/test123/file.mp3'])
     end
   end
 end

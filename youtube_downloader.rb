@@ -43,6 +43,11 @@ class YouTubeDownloader
         end
       end
 
+      if !status.success? && reloadable_session_error?(err) && cookie_flags_present?(args)
+        warn 'Retrying yt-dlp download without cookies due to invalid YouTube session state'
+        _out, err, status = run_cmd(YTDLP, *without_cookie_flags(args))
+      end
+
       unless status.success?
         warn "yt-dlp failed: #{err}"
         @bot.api.send_message(chat_id: @chat_id, text: failure_message(err))
@@ -106,6 +111,9 @@ class YouTubeDownloader
     if cookies_invalid?(err)
       return 'YouTube cookies are invalid or expired. Refresh cookies and configure YTDLP_COOKIES_FILE or YTDLP_BROWSER.'
     end
+    if reloadable_session_error?(err)
+      return 'YouTube rejected the current signed-in session. Refresh cookies or retry without cookies.'
+    end
     if bot_challenge?(err)
       return 'YouTube requires sign-in or bot verification. Provide valid cookies via YTDLP_COOKIES_FILE or YTDLP_BROWSER and retry.'
     end
@@ -147,6 +155,13 @@ class YouTubeDownloader
     output.include?('challenge solving failed')
   end
 
+  def reloadable_session_error?(output)
+    return false if output.nil? || output.empty?
+
+    output.include?('The page needs to be reloaded') ||
+      output.include?('playability status: UNPLAYABLE')
+  end
+
   def common_flags
     [
       '--ignore-errors',
@@ -167,6 +182,19 @@ class YouTubeDownloader
 
   def cookie_flags_present?(args)
     args.include?('--cookies') || args.include?('--cookies-from-browser')
+  end
+
+  def without_cookie_flags(args)
+    pruned = args.dup
+    browser_idx = pruned.index('--cookies-from-browser')
+    file_idx = pruned.index('--cookies')
+
+    [[browser_idx, 2], [file_idx, 2]]
+      .select { |idx, _| idx }
+      .sort_by { |idx, _| -idx }
+      .each { |idx, len| pruned.slice!(idx, len) }
+
+    pruned
   end
 
   def tmp_dir
