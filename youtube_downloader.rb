@@ -32,15 +32,31 @@ class YouTubeDownloader
   def download_mp3(url)
     dir = tmp_dir
     template = File.join(dir, '%(title)s.%(ext)s')
-    args = common_flags + cookie_flags + ['-o', template, '--no-playlist', url]
-    _out, err, status = run_cmd(YTDLP, *args)
+    base_args = common_flags + ['-o', template, '--no-playlist']
+    available_cookie_flags = cookie_flags
+    cookie_args = append_flags(base_args + [url], available_cookie_flags)
+    current_args = base_args + [url]
+    _out, err, status = run_cmd(YTDLP, *current_args)
     unless status.success?
-      if http_403?(err)
+      if !available_cookie_flags.empty?
+        warn 'Retrying yt-dlp download with cookies after unauthenticated attempt failed'
+        current_args = cookie_args
+        _out, err, status = run_cmd(YTDLP, *current_args)
+      end
+
+      if !status.success? && http_403?(err)
         warn 'Retrying yt-dlp download with alternate extractor args due to HTTP 403'
-        attempt_fallbacks(args).each do |fallback_args|
+        attempt_fallbacks(current_args).each do |fallback_args|
+          current_args = fallback_args
           _out, err, status = run_cmd(YTDLP, *fallback_args)
           break if status.success?
         end
+      end
+
+      if !status.success? && reloadable_session_error?(err) && cookie_flags_present?(current_args)
+        warn 'Retrying yt-dlp download without cookies due to invalid YouTube session state'
+        current_args = without_cookie_flags(current_args)
+        _out, err, status = run_cmd(YTDLP, *current_args)
       end
 
       unless status.success?
@@ -92,11 +108,11 @@ class YouTubeDownloader
 
   def attempt_fallbacks(args)
     if cookie_flags_present?(args)
-      [args + FALLBACK_TV_ARGS]
+      [append_flags(args, FALLBACK_TV_ARGS)]
     else
       [
-        args + FALLBACK_ANDROID_ARGS,
-        args + FALLBACK_IOS_ARGS
+        append_flags(args, FALLBACK_ANDROID_ARGS),
+        append_flags(args, FALLBACK_IOS_ARGS)
       ]
     end
   end
@@ -105,6 +121,9 @@ class YouTubeDownloader
     return 'yt-dlp failed to download the audio.' if err.nil? || err.empty?
     if cookies_invalid?(err)
       return 'YouTube cookies are invalid or expired. Refresh cookies and configure YTDLP_COOKIES_FILE or YTDLP_BROWSER.'
+    end
+    if reloadable_session_error?(err)
+      return 'YouTube rejected the current playback session. Refresh cookies or retry without cookies.'
     end
     if bot_challenge?(err)
       return 'YouTube requires sign-in or bot verification. Provide valid cookies via YTDLP_COOKIES_FILE or YTDLP_BROWSER and retry.'
@@ -147,6 +166,13 @@ class YouTubeDownloader
     output.include?('challenge solving failed')
   end
 
+  def reloadable_session_error?(output)
+    return false if output.nil? || output.empty?
+
+    output.include?('The page needs to be reloaded') ||
+      output.include?('playability status: UNPLAYABLE')
+  end
+
   def common_flags
     [
       '--ignore-errors',
@@ -167,6 +193,33 @@ class YouTubeDownloader
 
   def cookie_flags_present?(args)
     args.include?('--cookies') || args.include?('--cookies-from-browser')
+  end
+
+  def without_cookie_flags(args)
+    pruned = args.dup
+    browser_idx = pruned.index('--cookies-from-browser')
+    file_idx = pruned.index('--cookies')
+
+    [[browser_idx, 2], [file_idx, 2]]
+      .select { |idx, _| idx }
+      .sort_by { |idx, _| -idx }
+      .each { |idx, len| pruned.slice!(idx, len) }
+
+    pruned
+  end
+
+  def append_flags(args, flags)
+    return args.dup if flags.empty?
+
+    with_url_last(args) do |base_args, url|
+      base_args + flags + [url]
+    end
+  end
+
+  def with_url_last(args)
+    reordered = args.dup
+    url = reordered.pop
+    yield(reordered, url)
   end
 
   def tmp_dir
