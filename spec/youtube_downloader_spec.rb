@@ -435,6 +435,10 @@ RSpec.describe YouTubeDownloader do
     let(:success_status) { instance_double(Process::Status, success?: true) }
     let(:failure_status) { instance_double(Process::Status, success?: false) }
 
+    before do
+      allow(downloader).to receive(:js_runtime).and_return('node')
+    end
+
     it 'tries without cookies first and then retries with cookies' do
       allow(downloader).to receive(:tmp_dir).and_return('downloads/test123')
       allow(downloader).to receive(:cookie_flags).and_return(['--cookies', '/tmp/cookies.txt'])
