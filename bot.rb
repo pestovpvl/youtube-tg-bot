@@ -9,6 +9,7 @@ require_relative 'file_worker'
 require_relative 'download_manager'
 require_relative 'telegram_utils'
 require_relative 'downloads_repository'
+require_relative 'source_url_sanitizer'
 
 class NullDownloadsRepository
   def create(**)
@@ -88,7 +89,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
     text = message.text.to_s.strip
     next if text.empty?
 
-    source_url = text[%r{https?://\S+}]
+    source_url = SourceUrlSanitizer.sanitize(text[%r{https?://\S+}])
 
     if text =~ %r{https?://}
       chat_id = message.chat.id

@@ -53,4 +53,18 @@ RSpec.describe DownloadsRepository do
     expect(row['error_message'].length).to eq(1000)
     expect(row['finished_at']).not_to be_nil
   end
+
+  it 'uses DATABASE_URL from the current environment at initialization time' do
+    env_db_path = File.join(tmp_dir, 'from-env.sqlite3')
+    original = ENV['DATABASE_URL']
+    ENV['DATABASE_URL'] = env_db_path
+
+    dynamic_repo = described_class.new
+    dynamic_repo.create(job_id: 'job-4', chat_id: 1, user_id: 2, source_url: 'https://youtu.be/x', status: 'received')
+
+    expect(File.exist?(env_db_path)).to be(true)
+    expect(dynamic_repo.find('job-4')['job_id']).to eq('job-4')
+  ensure
+    ENV['DATABASE_URL'] = original
+  end
 end

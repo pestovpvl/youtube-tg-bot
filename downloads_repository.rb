@@ -3,10 +3,10 @@ require 'time'
 require 'fileutils'
 
 class DownloadsRepository
-  DEFAULT_DB_PATH = ENV.fetch('DATABASE_URL', 'db/downloads.sqlite3')
+  DEFAULT_DB_PATH = 'db/downloads.sqlite3'
 
-  def initialize(db_path: DEFAULT_DB_PATH)
-    @db_path = db_path
+  def initialize(db_path: nil)
+    @db_path = db_path || ENV.fetch('DATABASE_URL', DEFAULT_DB_PATH)
     @db_mutex = Mutex.new
     ensure_directory!
     @db = SQLite3::Database.new(@db_path)
