@@ -1,5 +1,7 @@
 # Audio Tube Bot Makefile
 
+LIMIT ?= 20
+
 .PHONY: test test-coverage lint clean install test-setup refresh-check refresh-check-cron refresh-check-cron-show dev test-file test-focus downloads-history downloads-failures
 
 # Install dependencies
@@ -81,10 +83,10 @@ refresh-check-cron-show:
 # - LIMIT=20
 # - STATUS=failed
 downloads-history:
-	LIMIT="$(LIMIT)" STATUS="$(STATUS)" ruby ./scripts/downloads_history.rb
+	LIMIT="$(LIMIT)" STATUS="$(STATUS)" bundle exec ruby ./scripts/downloads_history.rb
 
 # Shortcut for recent failed downloads
 # Optional vars:
 # - LIMIT=20
 downloads-failures:
-	LIMIT="$(LIMIT)" STATUS=failed ruby ./scripts/downloads_history.rb
+	LIMIT="$(LIMIT)" STATUS=failed bundle exec ruby ./scripts/downloads_history.rb
