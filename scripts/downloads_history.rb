@@ -17,7 +17,8 @@ def truncate(value, max_length)
   "#{text[0, max_length - 3]}..."
 end
 
-limit = ENV.fetch('LIMIT', '20').to_i
+raw_limit = ENV['LIMIT'].to_s.strip
+limit = raw_limit.empty? ? 20 : raw_limit.to_i
 status = ENV['STATUS']
 
 repo = DownloadsRepository.new
