@@ -49,6 +49,29 @@ PROGRESS_EVERY – send progress messages every N tracks for playlists (default:
 
 MAX_RETRY_AFTER – max retry delay (seconds) for Telegram 429 responses before skipping the message (default: 10).
 
+DATABASE_URL – optional SQLite file path for download history and diagnostics (default: `db/downloads.sqlite3`).
+
+## Download History
+
+The bot stores lightweight download diagnostics in SQLite. It records:
+- `job_id`
+- `chat_id`
+- `user_id`
+- normalized source URL
+- status transitions: `received`, `processing`, `done`, `failed`, `canceled`
+- error message for failed jobs
+- timestamps for creation, start, finish, and last update
+
+The bot does not persist the full raw Telegram message body.
+
+To inspect recent records:
+```bash
+make downloads-history
+make downloads-history LIMIT=50
+make downloads-history STATUS=processing
+make downloads-failures
+```
+
 ## Troubleshooting
 
 - If yt-dlp reports `No supported JavaScript runtime could be found`, install Node.js 20+ in your runtime/container and retry. For pip installs, use `yt-dlp[default]` so EJS challenge scripts are available. You can verify with:

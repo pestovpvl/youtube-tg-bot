@@ -1,6 +1,6 @@
 # Audio Tube Bot Makefile
 
-.PHONY: test test-coverage lint clean install test-setup refresh-check refresh-check-cron refresh-check-cron-show dev test-file test-focus
+.PHONY: test test-coverage lint clean install test-setup refresh-check refresh-check-cron refresh-check-cron-show dev test-file test-focus downloads-history downloads-failures
 
 # Install dependencies
 install:
@@ -75,3 +75,16 @@ refresh-check-cron:
 # Show currently installed refresh-check cron entry
 refresh-check-cron-show:
 	@crontab -l 2>/dev/null | grep "AUDIO_TUBE_BOT_REFRESH_CHECK" || echo "No refresh-check cron entry found."
+
+# Show recent download history from SQLite
+# Optional vars:
+# - LIMIT=20
+# - STATUS=failed
+downloads-history:
+	LIMIT="$(LIMIT)" STATUS="$(STATUS)" ruby ./scripts/downloads_history.rb
+
+# Shortcut for recent failed downloads
+# Optional vars:
+# - LIMIT=20
+downloads-failures:
+	LIMIT="$(LIMIT)" STATUS=failed ruby ./scripts/downloads_history.rb
