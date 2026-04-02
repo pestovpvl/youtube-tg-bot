@@ -4,6 +4,7 @@
 .env.example
 /tmp
 Gemfile.lock
+/db/*.sqlite3
 
 /coverage/
 /spec/vcr/

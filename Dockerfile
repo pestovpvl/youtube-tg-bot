@@ -8,7 +8,7 @@ ARG YTDLP_PACKAGE=yt-dlp[default]
 # - Node.js 20 (yt-dlp EJS runtime requires Node >= 20)
 # - yt-dlp with default extras (installed into runtime venv)
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential libssl-dev ffmpeg python3 python3-venv curl ca-certificates gnupg \
+    && apt-get install -y --no-install-recommends build-essential libssl-dev libsqlite3-dev ffmpeg python3 python3-venv curl ca-certificates gnupg \
     && mkdir -p /etc/apt/keyrings \
     && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
       | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \
