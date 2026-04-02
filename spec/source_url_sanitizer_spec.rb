@@ -19,13 +19,13 @@ RSpec.describe SourceUrlSanitizer do
     expect(sanitized).to eq('https://example.com/path')
   end
 
-  it 'returns the original value for invalid urls' do
-    expect(described_class.sanitize('https://exa mple.com')).to eq('https://exa mple.com')
+  it 'returns nil for invalid urls that cannot be safely reduced' do
+    expect(described_class.sanitize('https://exa mple.com')).to be_nil
   end
 
-  it 'returns the original value for malformed query encoding' do
+  it 'falls back to a queryless url for malformed query encoding' do
     url = 'https://www.youtube.com/watch?v=abc123&bad=%ZZ'
 
-    expect(described_class.sanitize(url)).to eq(url)
+    expect(described_class.sanitize(url)).to eq('https://www.youtube.com/watch')
   end
 end
