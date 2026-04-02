@@ -1,42 +1,49 @@
 require 'sqlite3'
 require 'time'
+require 'fileutils'
 
 class DownloadsRepository
   DEFAULT_DB_PATH = ENV.fetch('DATABASE_URL', 'db/downloads.sqlite3')
 
   def initialize(db_path: DEFAULT_DB_PATH)
     @db_path = db_path
+    @db_mutex = Mutex.new
     ensure_directory!
     @db = SQLite3::Database.new(@db_path)
     @db.results_as_hash = true
-    ensure_schema!
+    @db.busy_timeout = 5000
+    @db_mutex.synchronize { ensure_schema! }
   end
 
   def create(job_id:, chat_id:, user_id:, source_url:, status:)
     timestamp = now
-    execute(
-      <<~SQL,
-        INSERT INTO downloads (
-          job_id, chat_id, user_id, source_url, status,
-          error_message, created_at, updated_at, started_at, finished_at
-        ) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, NULL, NULL)
-      SQL
-      [job_id, chat_id, user_id, source_url, status, timestamp, timestamp]
-    )
+    @db_mutex.synchronize do
+      execute(
+        <<~SQL,
+          INSERT INTO downloads (
+            job_id, chat_id, user_id, source_url, status,
+            error_message, created_at, updated_at, started_at, finished_at
+          ) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, NULL, NULL)
+        SQL
+        [job_id, chat_id, user_id, source_url, status, timestamp, timestamp]
+      )
+    end
   rescue SQLite3::Exception => e
     warn "DownloadsRepository#create failed: #{e.class}: #{e.message}"
   end
 
   def mark_processing(job_id)
     timestamp = now
-    execute(
-      <<~SQL,
-        UPDATE downloads
-        SET status = ?, started_at = COALESCE(started_at, ?), updated_at = ?, error_message = NULL
-        WHERE job_id = ?
-      SQL
-      ['processing', timestamp, timestamp, job_id]
-    )
+    @db_mutex.synchronize do
+      execute(
+        <<~SQL,
+          UPDATE downloads
+          SET status = ?, started_at = COALESCE(started_at, ?), updated_at = ?, error_message = NULL
+          WHERE job_id = ?
+        SQL
+        ['processing', timestamp, timestamp, job_id]
+      )
+    end
   rescue SQLite3::Exception => e
     warn "DownloadsRepository#mark_processing failed: #{e.class}: #{e.message}"
   end
@@ -51,35 +58,41 @@ class DownloadsRepository
 
   def mark_failed(job_id, error_message = nil)
     timestamp = now
-    execute(
-      <<~SQL,
-        UPDATE downloads
-        SET status = ?, error_message = ?, finished_at = ?, updated_at = ?
-        WHERE job_id = ?
-      SQL
-      ['failed', truncate_error(error_message), timestamp, timestamp, job_id]
-    )
+    @db_mutex.synchronize do
+      execute(
+        <<~SQL,
+          UPDATE downloads
+          SET status = ?, error_message = ?, finished_at = ?, updated_at = ?
+          WHERE job_id = ?
+        SQL
+        ['failed', truncate_error(error_message), timestamp, timestamp, job_id]
+      )
+    end
   rescue SQLite3::Exception => e
     warn "DownloadsRepository#mark_failed failed: #{e.class}: #{e.message}"
   end
 
   def find(job_id)
-    @db.get_first_row('SELECT * FROM downloads WHERE job_id = ?', [job_id])
+    @db_mutex.synchronize do
+      @db.get_first_row('SELECT * FROM downloads WHERE job_id = ?', [job_id])
+    end
   end
 
   def recent(limit: 20, status: nil)
     normalized_limit = [[limit.to_i, 1].max, 100].min
 
-    if status.nil? || status.to_s.strip.empty?
-      @db.execute(
-        'SELECT * FROM downloads ORDER BY datetime(created_at) DESC LIMIT ?',
-        [normalized_limit]
-      )
-    else
-      @db.execute(
-        'SELECT * FROM downloads WHERE status = ? ORDER BY datetime(created_at) DESC LIMIT ?',
-        [status, normalized_limit]
-      )
+    @db_mutex.synchronize do
+      if status.nil? || status.to_s.strip.empty?
+        @db.execute(
+          'SELECT * FROM downloads ORDER BY created_at DESC LIMIT ?',
+          [normalized_limit]
+        )
+      else
+        @db.execute(
+          'SELECT * FROM downloads WHERE status = ? ORDER BY created_at DESC LIMIT ?',
+          [status, normalized_limit]
+        )
+      end
     end
   end
 
@@ -87,14 +100,16 @@ class DownloadsRepository
 
   def finish_with_status(job_id, status)
     timestamp = now
-    execute(
-      <<~SQL,
-        UPDATE downloads
-        SET status = ?, finished_at = ?, updated_at = ?, error_message = NULL
-        WHERE job_id = ?
-      SQL
-      [status, timestamp, timestamp, job_id]
-    )
+    @db_mutex.synchronize do
+      execute(
+        <<~SQL,
+          UPDATE downloads
+          SET status = ?, finished_at = ?, updated_at = ?, error_message = NULL
+          WHERE job_id = ?
+        SQL
+        [status, timestamp, timestamp, job_id]
+      )
+    end
   rescue SQLite3::Exception => e
     warn "DownloadsRepository#finish_with_status failed: #{e.class}: #{e.message}"
   end
@@ -105,7 +120,7 @@ class DownloadsRepository
 
   def ensure_directory!
     dir = File.dirname(@db_path)
-    Dir.mkdir(dir) unless Dir.exist?(dir)
+    FileUtils.mkdir_p(dir)
   end
 
   def ensure_schema!
