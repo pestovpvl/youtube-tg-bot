@@ -28,11 +28,11 @@ RUN apt-get update \
 WORKDIR /app
 
 # Install gems
-COPY Gemfile ./
+COPY Gemfile Gemfile.lock ./
 RUN bundle install --without development test
 
 # Copy application code
 COPY . .
 
 # Start the bot
-CMD ["ruby", "bot.rb"]
+CMD ["bundle", "exec", "ruby", "bot.rb"]
