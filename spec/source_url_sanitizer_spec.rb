@@ -22,4 +22,10 @@ RSpec.describe SourceUrlSanitizer do
   it 'returns the original value for invalid urls' do
     expect(described_class.sanitize('https://exa mple.com')).to eq('https://exa mple.com')
   end
+
+  it 'returns the original value for malformed query encoding' do
+    url = 'https://www.youtube.com/watch?v=abc123&bad=%ZZ'
+
+    expect(described_class.sanitize(url)).to eq(url)
+  end
 end
