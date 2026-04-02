@@ -72,6 +72,14 @@ make downloads-history STATUS=processing
 make downloads-failures
 ```
 
+If the bot runs in Docker, execute the same commands inside the container:
+```bash
+docker compose exec poller make downloads-history
+docker compose exec poller make downloads-failures
+docker compose exec poller env STATUS=processing bundle exec ruby ./scripts/downloads_history.rb
+docker compose exec poller env LIMIT=50 bundle exec ruby ./scripts/downloads_history.rb
+```
+
 ## Troubleshooting
 
 - If yt-dlp reports `No supported JavaScript runtime could be found`, install Node.js 20+ in your runtime/container and retry. For pip installs, use `yt-dlp[default]` so EJS challenge scripts are available. You can verify with:
