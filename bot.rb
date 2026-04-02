@@ -10,6 +10,28 @@ require_relative 'download_manager'
 require_relative 'telegram_utils'
 require_relative 'downloads_repository'
 
+class NullDownloadsRepository
+  def create(**)
+    nil
+  end
+
+  def mark_processing(_job_id)
+    nil
+  end
+
+  def mark_done(_job_id)
+    nil
+  end
+
+  def mark_canceled(_job_id)
+    nil
+  end
+
+  def mark_failed(_job_id, _error_message = nil)
+    nil
+  end
+end
+
 TOKEN = ENV['TELEGRAM_TOKEN'] or abort 'Set TELEGRAM_TOKEN in .env'
 PROXY = ENV['TG_PROXY']
 
@@ -17,7 +39,13 @@ MAX_CONCURRENT_DOWNLOADS = (ENV['MAX_CONCURRENT_DOWNLOADS'] || 3).to_i
 PROGRESS_EVERY = [(ENV['PROGRESS_EVERY'] || 5).to_i, 1].max
 Thread.report_on_exception = true
 downloads = DownloadManager.new(max_concurrent: MAX_CONCURRENT_DOWNLOADS)
-downloads_repo = DownloadsRepository.new
+downloads_repo =
+  begin
+    DownloadsRepository.new
+  rescue StandardError => e
+    warn "DownloadsRepository initialization failed: #{e.class}: #{e.message}"
+    NullDownloadsRepository.new
+  end
 
 Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
   # determine bot username for sharing link
