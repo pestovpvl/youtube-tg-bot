@@ -7,13 +7,13 @@ module SourceUrlSanitizer
     return url if url.nil? || url.empty?
 
     uri = URI.parse(url)
-    return url unless uri.is_a?(URI::HTTP)
+    return nil unless uri.is_a?(URI::HTTP)
 
     uri.fragment = nil
     uri.query = sanitized_query(uri)
     uri.to_s
   rescue URI::InvalidURIError, ArgumentError
-    url
+    conservative_fallback(url)
   end
 
   def sanitized_query(uri)
@@ -32,5 +32,23 @@ module SourceUrlSanitizer
     return nil if filtered.empty?
 
     URI.encode_www_form(filtered)
+  end
+
+  def conservative_fallback(url)
+    match = url.match(/\A(https?:\/\/[^\/?#\s]+(?:\/[^?#\s]*)?)/)
+    return nil unless match
+
+    candidate = match[1]
+    host = candidate[%r{\Ahttps?://([^/]+)}, 1]
+    return nil unless valid_fallback_host?(host)
+
+    candidate
+  end
+
+  def valid_fallback_host?(host)
+    return false if host.nil? || host.empty?
+    return false if host.include?(' ')
+
+    host.include?('.') || host == 'localhost'
   end
 end
