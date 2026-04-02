@@ -8,6 +8,7 @@ require_relative 'locales'
 require_relative 'file_worker'
 require_relative 'download_manager'
 require_relative 'telegram_utils'
+require_relative 'downloads_repository'
 
 TOKEN = ENV['TELEGRAM_TOKEN'] or abort 'Set TELEGRAM_TOKEN in .env'
 PROXY = ENV['TG_PROXY']
@@ -16,6 +17,7 @@ MAX_CONCURRENT_DOWNLOADS = (ENV['MAX_CONCURRENT_DOWNLOADS'] || 3).to_i
 PROGRESS_EVERY = [(ENV['PROGRESS_EVERY'] || 5).to_i, 1].max
 Thread.report_on_exception = true
 downloads = DownloadManager.new(max_concurrent: MAX_CONCURRENT_DOWNLOADS)
+downloads_repo = DownloadsRepository.new
 
 Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
   # determine bot username for sharing link
@@ -58,7 +60,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
     text = message.text.to_s.strip
     next if text.empty?
 
-    
+    source_url = text[%r{https?://\S+}]
 
     if text =~ %r{https?://}
       chat_id = message.chat.id
@@ -95,10 +97,19 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
       end
 
       job_id = state[:job_id]
+      downloads_repo.create(
+        job_id: job_id,
+        chat_id: chat_id,
+        user_id: user_id,
+        source_url: source_url,
+        status: 'received'
+      )
+
       begin
         urls = downloader.urls_from(text)
         if urls.empty?
           downloads.finish(chat_id)
+          downloads_repo.mark_failed(job_id, 'No downloadable URLs were extracted from the request')
           TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :failed), sleep_on_retry: false)
           next
         end
@@ -135,6 +146,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
 
         worker_message = locale_message
         Thread.new do
+          downloads_repo.mark_processing(job_id)
           canceled = lambda do
             downloads.canceled?(chat_id, job_id)
           end
@@ -186,8 +198,10 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
             end
 
             if canceled.call
+              downloads_repo.mark_canceled(job_id)
               TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :stopped), sleep_on_retry: false)
             elsif sent_any_audio
+              downloads_repo.mark_done(job_id)
               TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :done), sleep_on_retry: false)
               kb = [[
                 Telegram::Bot::Types::InlineKeyboardButton.new(text: "#{t(locale_message, :text_share_btn)}", switch_inline_query: t(locale_message, :shared_text))
@@ -201,9 +215,13 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
                 sleep_on_retry: false
               )
             elsif !had_download_failure
+              downloads_repo.mark_failed(job_id, 'Download completed without any deliverable audio files')
               TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :download_failed), sleep_on_retry: false)
+            else
+              downloads_repo.mark_failed(job_id, 'One or more items failed during download or delivery')
             end
           rescue => e
+            downloads_repo.mark_failed(job_id, "#{e.class}: #{e.message}")
             warn "Download processing failed for chat #{chat_id}: #{e.class}: #{e.message}"
             begin
               TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :download_failed), sleep_on_retry: false)
@@ -216,6 +234,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         end
       rescue => e
         downloads.finish(chat_id)
+        downloads_repo.mark_failed(job_id, "#{e.class}: #{e.message}")
         warn "Download setup failed for chat #{chat_id}: #{e.class}: #{e.message}"
         begin
           TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :download_failed), sleep_on_retry: false)
