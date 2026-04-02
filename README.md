@@ -57,7 +57,7 @@ The bot stores lightweight download diagnostics in SQLite. It records:
 - `job_id`
 - `chat_id`
 - `user_id`
-- source URL (first URL-like substring from the message, without normalization)
+- sanitized source URL (first URL-like substring from the message, with fragments and non-essential query params removed)
 - status transitions: `received`, `processing`, `done`, `failed`, `canceled`
 - error message for failed jobs
 - timestamps for creation, start, finish, and last update
