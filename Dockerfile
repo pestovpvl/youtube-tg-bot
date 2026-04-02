@@ -1,4 +1,4 @@
-FROM ruby:3.1-slim
+FROM ruby:3.3.5-slim
 
 ARG YTDLP_PACKAGE=yt-dlp[default]
 
@@ -29,7 +29,8 @@ WORKDIR /app
 
 # Install gems
 COPY Gemfile Gemfile.lock ./
-RUN bundle install --without development test
+RUN bundle config set --local without 'development test' \
+    && bundle install
 
 # Copy application code
 COPY . .
