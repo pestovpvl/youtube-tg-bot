@@ -18,7 +18,7 @@ def truncate(value, max_length)
 end
 
 raw_limit = ENV['LIMIT'].to_s.strip
-limit = raw_limit.empty? ? 20 : raw_limit.to_i
+limit = raw_limit.match?(/\A\d+\z/) ? raw_limit.to_i : 20
 status = ENV['STATUS']
 
 repo = DownloadsRepository.new
@@ -40,7 +40,7 @@ header = [
 ]
 
 puts header.map { |name, width| name.ljust(width) }.join(' ')
-puts '-' * header.sum { |_, width| width + 1 }
+puts '-' * (header.sum(&:last) + (header.length - 1))
 
 rows.each do |row|
   values = [

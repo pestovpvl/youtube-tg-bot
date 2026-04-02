@@ -12,7 +12,7 @@ module SourceUrlSanitizer
     uri.fragment = nil
     uri.query = sanitized_query(uri)
     uri.to_s
-  rescue URI::InvalidURIError
+  rescue URI::InvalidURIError, ArgumentError
     url
   end
 

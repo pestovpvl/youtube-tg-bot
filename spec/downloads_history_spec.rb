@@ -16,7 +16,7 @@ RSpec.describe 'downloads history script' do
     repo.create(job_id: 'job-1', chat_id: 10, user_id: 20, source_url: 'https://youtu.be/a', status: 'received')
     repo.mark_failed('job-1', 'yt-dlp failed')
 
-    output = `DATABASE_URL=#{db_path} STATUS=failed LIMIT=5 ruby ./scripts/downloads_history.rb`
+    output = `DATABASE_URL=#{db_path} STATUS=failed LIMIT=5 bundle exec ruby ./scripts/downloads_history.rb`
 
     expect($CHILD_STATUS.exitstatus).to eq(0)
     expect(output).to include('job_id')
