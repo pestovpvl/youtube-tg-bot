@@ -8,6 +8,7 @@ require_relative 'telegram_utils'
 class FileWorker
   # Telegram Bot API lists audio upload limit as 50MB (decimal). Use a small margin to avoid edge rejections.
   MAX_UPLOAD_BYTES = 48 * 1024 * 1024
+  MAX_PART_BYTES = 15 * 1024 * 1024
 
   def initialize(file, bot, chat_id, message)
     @file = file
@@ -25,14 +26,14 @@ class FileWorker
   def split_if_needed(file, notify: true)
     size = File.size(file)
 
-    return [file] if size <= MAX_UPLOAD_BYTES
+    return [file] if size <= MAX_PART_BYTES
 
     media_info = FFMPEG::Movie.new(file)
     duration = media_info.duration
 
     return [file] if duration.to_f <= 0
 
-    parts = (size.to_f / MAX_UPLOAD_BYTES).ceil
+    parts = (size.to_f / MAX_PART_BYTES).ceil
     return [file] if parts <= 1
 
     send_chunking_notice(parts) if notify
@@ -55,7 +56,7 @@ class FileWorker
     duration_cache = {}
 
     parts_files.flat_map do |part_file|
-      next part_file if File.size(part_file) <= MAX_UPLOAD_BYTES
+      next part_file if File.size(part_file) <= MAX_PART_BYTES
 
       part_duration = duration_cache[part_file] ||= FFMPEG::Movie.new(part_file).duration
       if part_duration.to_f <= 1

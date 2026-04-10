@@ -49,6 +49,10 @@ PROGRESS_EVERY – send progress messages every N tracks for playlists (default:
 
 MAX_RETRY_AFTER – max retry delay (seconds) for Telegram 429 responses before skipping the message (default: 10).
 
+TELEGRAM_CONNECTION_TIMEOUT – Telegram API request timeout in seconds (default: 60).
+
+TELEGRAM_CONNECTION_OPEN_TIMEOUT – Telegram API connection open timeout in seconds (default: 30).
+
 DATABASE_URL – optional SQLite file path for download history and diagnostics (default: `db/downloads.sqlite3`).
 
 ## Download History
