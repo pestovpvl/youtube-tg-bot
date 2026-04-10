@@ -1,16 +1,5 @@
 # locales.rb
 
-def ru_parts_word(n)
-  n = n.to_i.abs
-  last_two = n % 100
-  last = n % 10
-
-  return 'часть' if last == 1 && last_two != 11
-  return 'части' if (2..4).include?(last) && !(12..14).include?(last_two)
-
-  'частей'
-end
-
 LOCALES = {
   'en' => {
     start:         "Send me a YouTube video/playlist link, I'll return MP3.",
