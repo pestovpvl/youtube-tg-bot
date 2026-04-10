@@ -37,9 +37,9 @@ TOKEN = ENV['TELEGRAM_TOKEN'] or abort 'Set TELEGRAM_TOKEN in .env'
 PROXY = ENV['TG_PROXY']
 
 def env_integer_with_default(name, default, min: nil)
-  raw = ENV[name]
+  raw = ENV[name]&.strip
   value =
-    if raw.nil? || raw.strip.empty? || !raw.match?(/\A[+-]?\d+\z/)
+    if raw.nil? || raw.empty? || !raw.match?(/\A[+-]?\d+\z/)
       default
     else
       raw.to_i
