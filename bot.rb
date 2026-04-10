@@ -35,8 +35,21 @@ end
 
 TOKEN = ENV['TELEGRAM_TOKEN'] or abort 'Set TELEGRAM_TOKEN in .env'
 PROXY = ENV['TG_PROXY']
-TELEGRAM_CONNECTION_TIMEOUT = (ENV['TELEGRAM_CONNECTION_TIMEOUT'] || 60).to_i
-TELEGRAM_CONNECTION_OPEN_TIMEOUT = (ENV['TELEGRAM_CONNECTION_OPEN_TIMEOUT'] || 30).to_i
+
+def env_integer_with_default(name, default, min: nil)
+  raw = ENV[name]
+  value =
+    if raw.nil? || raw.strip.empty? || !raw.match?(/\A[+-]?\d+\z/)
+      default
+    else
+      raw.to_i
+    end
+
+  min ? [value, min].max : value
+end
+
+TELEGRAM_CONNECTION_TIMEOUT = env_integer_with_default('TELEGRAM_CONNECTION_TIMEOUT', 60, min: 1)
+TELEGRAM_CONNECTION_OPEN_TIMEOUT = env_integer_with_default('TELEGRAM_CONNECTION_OPEN_TIMEOUT', 30, min: 1)
 
 MAX_CONCURRENT_DOWNLOADS = (ENV['MAX_CONCURRENT_DOWNLOADS'] || 3).to_i
 PROGRESS_EVERY = [(ENV['PROGRESS_EVERY'] || 5).to_i, 1].max

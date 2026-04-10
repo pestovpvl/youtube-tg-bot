@@ -7,7 +7,9 @@ require_relative 'telegram_utils'
 
 class FileWorker
   # Telegram Bot API lists audio upload limit as 50MB (decimal). Use a small margin to avoid edge rejections.
+  # This is the hard upload guard used when deciding whether audio can be sent as a single file.
   MAX_UPLOAD_BYTES = 48 * 1024 * 1024
+  # Target chunk size for split_if_needed; keep parts comfortably below Telegram upload limits.
   MAX_PART_BYTES = 15 * 1024 * 1024
 
   def initialize(file, bot, chat_id, message)
