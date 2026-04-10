@@ -29,17 +29,17 @@ RSpec.describe FileWorker do
         File.write(file, 'data')
 
         allow(File).to receive(:size).and_wrap_original do |m, path|
-          case path
-          when file
-            120 * 1024 * 1024
-          when /part_00_part_00\.m4a$/
-            35 * 1024 * 1024
-          when /part_00_part_01\.m4a$/
-            34 * 1024 * 1024
-          when /part_00\.m4a$/
-            70 * 1024 * 1024
-          when /part_01\.m4a$/
+          case File.basename(path)
+          when 'audio.m4a'
             40 * 1024 * 1024
+          when 'audio_part_00.m4a'
+            20 * 1024 * 1024
+          when 'audio_part_01.m4a'
+            10 * 1024 * 1024
+          when 'audio_part_00_part_00.m4a'
+            10 * 1024 * 1024
+          when 'audio_part_00_part_01.m4a'
+            9 * 1024 * 1024
           else
             m.call(path)
           end
@@ -47,12 +47,12 @@ RSpec.describe FileWorker do
 
         allow(FFMPEG::Movie).to receive(:new) do |path|
           duration =
-            case path
-            when file then 100
-            when /part_00_part_00\.m4a$/ then 10
-            when /part_00_part_01\.m4a$/ then 10
-            when /part_00\.m4a$/ then 50
-            when /part_01\.m4a$/ then 30
+            case File.basename(path)
+            when 'audio.m4a' then 100
+            when 'audio_part_00.m4a' then 50
+            when 'audio_part_01.m4a' then 30
+            when 'audio_part_00_part_00.m4a' then 10
+            when 'audio_part_00_part_01.m4a' then 10
             else 10
             end
 
