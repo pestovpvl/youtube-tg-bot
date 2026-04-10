@@ -70,7 +70,7 @@ RSpec.describe FileWorker do
           ['', '', status_success]
         end
 
-        expect(api).to receive(:send_message).with(hash_including(text: /split it into 3 parts/))
+        expect(api).to receive(:send_message).with(hash_including(text: /split it into smaller parts/))
 
         worker = FileWorker.new(file, bot, 123, message)
         result = worker.process
