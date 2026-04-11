@@ -36,6 +36,21 @@ end
 TOKEN = ENV['TELEGRAM_TOKEN'] or abort 'Set TELEGRAM_TOKEN in .env'
 PROXY = ENV['TG_PROXY']
 
+def env_integer_with_default(name, default, min: nil)
+  raw = ENV[name]&.strip
+  value =
+    if raw.nil? || raw.empty? || !raw.match?(/\A[+-]?\d+\z/)
+      default
+    else
+      raw.to_i
+    end
+
+  min ? [value, min].max : value
+end
+
+TELEGRAM_CONNECTION_TIMEOUT = env_integer_with_default('TELEGRAM_CONNECTION_TIMEOUT', 60, min: 1)
+TELEGRAM_CONNECTION_OPEN_TIMEOUT = env_integer_with_default('TELEGRAM_CONNECTION_OPEN_TIMEOUT', 30, min: 1)
+
 MAX_CONCURRENT_DOWNLOADS = (ENV['MAX_CONCURRENT_DOWNLOADS'] || 3).to_i
 PROGRESS_EVERY = [(ENV['PROGRESS_EVERY'] || 5).to_i, 1].max
 Thread.report_on_exception = true
@@ -47,6 +62,11 @@ downloads_repo =
     warn "DownloadsRepository initialization failed: #{e.class}: #{e.message}"
     NullDownloadsRepository.new
   end
+
+Telegram::Bot.configure do |config|
+  config.connection_timeout = TELEGRAM_CONNECTION_TIMEOUT
+  config.connection_open_timeout = TELEGRAM_CONNECTION_OPEN_TIMEOUT
+end
 
 Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
   # determine bot username for sharing link
