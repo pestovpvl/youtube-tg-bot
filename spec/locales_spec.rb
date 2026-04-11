@@ -113,28 +113,13 @@ RSpec.describe 'locales' do
     end
   end
 
-  describe 'splitting_audio proc' do
-    it 'renders English text with part count' do
-      expect(t(english_message, :splitting_audio, 3)).to eq("The audio is huge. I’ll split it into 3 parts (starting from the end) and send them one by one.")
+  describe 'splitting_audio message' do
+    it 'renders English text without promising a part count' do
+      expect(t(english_message, :splitting_audio, 3)).to eq("The audio is huge. I’ll split it into smaller parts and send them one by one.")
     end
 
-    it 'renders Russian text with part count' do
-      expect(t(russian_message, :splitting_audio, 2)).to eq("Аудио слишком большое. Разделю его на 2 части (буду отправлять с конца) и отправлю по очереди.")
-    end
-  end
-
-  describe '#ru_parts_word' do
-    {
-      1 => 'часть',
-      3 => 'части',
-      5 => 'частей',
-      11 => 'частей',
-      21 => 'часть',
-      22 => 'части'
-    }.each do |count, expected|
-      it "returns '#{expected}' for #{count}" do
-        expect(ru_parts_word(count)).to eq(expected)
-      end
+    it 'renders Russian text without promising a part count' do
+      expect(t(russian_message, :splitting_audio, 2)).to eq("Аудио слишком большое. Разделю его на меньшие части и отправлю по очереди.")
     end
   end
 end
