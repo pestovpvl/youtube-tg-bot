@@ -14,6 +14,7 @@ require_relative 'content_repository'
 require_relative 'ai_thinking_service'
 require_relative 'youtube_transcript_extractor'
 require_relative 'audio_transcription_service'
+require_relative 'telegram_file_downloader'
 
 class NullDownloadsRepository
   def create(**)
@@ -157,6 +158,50 @@ def reserve_ai_job(ai_jobs, chat_id, user_id)
   reserve_status == :reserved
 end
 
+def telegram_media(message)
+  [
+    ['voice', 'voice'],
+    ['audio', 'audio'],
+    ['video', 'video'],
+    ['document', 'document']
+  ].each do |method_name, source_type|
+    next unless message.respond_to?(method_name)
+
+    file = message.public_send(method_name)
+    next unless file && file.respond_to?(:file_id) && file.file_id
+
+    return {
+      file_id: file.file_id,
+      source_type: source_type,
+      title: telegram_media_title(file, source_type)
+    }
+  end
+
+  nil
+end
+
+def telegram_media_title(file, source_type)
+  [
+    file.respond_to?(:file_name) && file.file_name,
+    file.respond_to?(:title) && file.title,
+    file.respond_to?(:mime_type) && file.mime_type,
+    source_type
+  ].find { |value| value && !value.to_s.strip.empty? }.to_s
+end
+
+def cleanup_downloaded_media(path)
+  return unless path
+
+  dir = File.dirname(path)
+  if dir.include?(File.join('downloads', 'telegram_media'))
+    FileUtils.remove_entry(dir) if File.exist?(dir)
+  else
+    FileUtils.rm_f(path)
+  end
+rescue => e
+  warn "Failed to cleanup Telegram media #{path}: #{e.class}: #{e.message}"
+end
+
 Telegram::Bot.configure do |config|
   config.connection_timeout = TELEGRAM_CONNECTION_TIMEOUT
   config.connection_open_timeout = TELEGRAM_CONNECTION_OPEN_TIMEOUT
@@ -295,10 +340,70 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
     end
 
     next unless message.is_a?(Telegram::Bot::Types::Message)
+    lang = message_lang(message, content_repo)
+    media = telegram_media(message)
+
+    if media
+      unless allowed_ai_user?(message.from&.id)
+        TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :ask_not_allowed), sleep_on_retry: false)
+        next
+      end
+
+      unless content_repo
+        TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :content_storage_unavailable), sleep_on_retry: false)
+        next
+      end
+
+      unless audio_transcription_service.configured?
+        TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :ai_not_configured), sleep_on_retry: false)
+        next
+      end
+
+      unless reserve_ai_job(ai_jobs, message.chat.id, message.from&.id)
+        TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :ai_busy, MAX_CONCURRENT_AI_JOBS), sleep_on_retry: false)
+        next
+      end
+
+      TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :ai_processing), sleep_on_retry: false)
+      Thread.new do
+        downloaded_path = nil
+        begin
+          downloaded_path = TelegramFileDownloader.new(bot, TOKEN).download(file_id: media[:file_id], title: media[:title])
+          transcript = audio_transcription_service.transcribe_file(downloaded_path, prompt: media[:title])
+          material_id = content_repo.create_material(
+            telegram_user_id: message.from&.id,
+            chat_id: message.chat.id,
+            message_id: message.message_id,
+            source_type: media[:source_type],
+            title: media[:title],
+            transcript: transcript,
+            language: lang
+          )
+
+          if material_id
+            TelegramUtils.send_message_with_retry(
+              bot.api,
+              message.chat.id,
+              t_lang(lang, :material_saved),
+              reply_markup: material_markup(material_id, lang),
+              sleep_on_retry: false
+            )
+          else
+            TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :content_storage_unavailable), sleep_on_retry: false)
+          end
+        rescue => e
+          warn "Telegram media processing failed: #{e.class}: #{e.message}"
+          TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :ai_failed), sleep_on_retry: false)
+        ensure
+          cleanup_downloaded_media(downloaded_path)
+          ai_jobs.finish(message.chat.id)
+        end
+      end
+      next
+    end
+
     text = message.text.to_s.strip
     next if text.empty?
-
-    lang = message_lang(message, content_repo)
 
     if text.start_with?('/language')
       unless content_repo
