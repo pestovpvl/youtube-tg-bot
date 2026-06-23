@@ -69,6 +69,10 @@ OPENAI_TTS_VOICE – OpenAI text-to-speech voice (default: `alloy`).
 
 ALLOWED_AI_USER_IDS – comma-separated Telegram user IDs allowed to use all AI/content features: text materials, AI buttons, `/ask`, and `/question`.
 
+TELEGRAM_FILE_DOWNLOAD_TIMEOUT – Telegram file download read timeout in seconds for uploaded voice/audio/video/document materials (default: `120`).
+
+TELEGRAM_FILE_DOWNLOAD_OPEN_TIMEOUT – Telegram file download connection open timeout in seconds for uploaded media (default: `20`).
+
 AI_MAX_CONTEXT_CHARS – max material context sent to the text model (default: `18000`).
 
 YTDLP_TRANSCRIPT_LANGS – subtitle languages to try for YouTube transcripts before summary/thinking actions (default: `ru,en.*`).
