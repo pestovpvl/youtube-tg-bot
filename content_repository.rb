@@ -45,6 +45,19 @@ class ContentRepository
     end
   end
 
+  def find_material_for_user(material_id:, telegram_user_id:, chat_id:)
+    @db_mutex.synchronize do
+      @db.get_first_row(
+        <<~SQL,
+          SELECT * FROM materials
+          WHERE id = ? AND telegram_user_id = ? AND chat_id = ?
+          LIMIT 1
+        SQL
+        [material_id, telegram_user_id, chat_id]
+      )
+    end
+  end
+
   def update_material_text(material_id:, cleaned_text: nil, transcript: nil, title: nil)
     assignments = []
     binds = []

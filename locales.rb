@@ -86,7 +86,7 @@ LOCALES = {
     ask_not_allowed: "Этот режим пока доступен только разрешенным пользователям.",
     ask_unrelated: "Этот режим отвечает только по текущему материалу. Задай вопрос, связанный с этим видео, аудио или текстом.",
     make_audio_button: "🎧 Сделать аудио",
-    summary_button: "📝 Summary",
+    summary_button: "📝 Саммари",
     thinking_card_button: "🧠 Карточка мышления",
     ask_button: "❓ Задать вопрос",
     save_button: "💾 Сохранить",
