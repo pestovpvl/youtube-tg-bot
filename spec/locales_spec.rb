@@ -107,10 +107,10 @@ RSpec.describe 'locales' do
         :stopped, :already_downloading, :download_in_progress, :stop_not_found,
         :playlist_limited, :server_busy, :download_failed, :language_set,
         :language_usage, :material_saved, :no_material, :ai_not_configured,
-        :ai_processing, :ai_busy, :ai_failed, :ask_usage, :ask_not_allowed,
-        :ask_unrelated, :make_audio_button, :summary_button,
-        :thinking_card_button, :ask_button, :save_button, :ask_prompt,
-        :audio_done
+        :content_storage_unavailable, :ai_processing, :ai_busy, :ai_failed,
+        :ask_usage, :ask_not_allowed, :ask_unrelated, :make_audio_button,
+        :summary_button, :thinking_card_button, :ask_button, :save_button,
+        :ask_prompt, :audio_done
       ]
       
       en_keys = LOCALES['en'].keys.sort

@@ -301,13 +301,18 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
     lang = message_lang(message, content_repo)
 
     if text.start_with?('/language')
+      unless content_repo
+        TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :content_storage_unavailable), sleep_on_retry: false)
+        next
+      end
+
       requested_lang = text.split(/\s+/, 2)[1].to_s.strip.downcase
       unless %w[ru en].include?(requested_lang)
         TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :language_usage), sleep_on_retry: false)
         next
       end
 
-      content_repo&.set_language(telegram_user_id: message.from&.id, language: requested_lang)
+      content_repo.set_language(telegram_user_id: message.from&.id, language: requested_lang)
       TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(requested_lang, :language_set), sleep_on_retry: false)
       next
     end
@@ -326,7 +331,12 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         next
       end
 
-      material = content_repo&.last_material(telegram_user_id: message.from&.id, chat_id: message.chat.id)
+      unless content_repo
+        TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :content_storage_unavailable), sleep_on_retry: false)
+        next
+      end
+
+      material = content_repo.last_material(telegram_user_id: message.from&.id, chat_id: message.chat.id)
       unless material
         TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :no_material), sleep_on_retry: false)
         next

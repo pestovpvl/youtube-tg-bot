@@ -45,4 +45,13 @@ RSpec.describe YouTubeTranscriptExtractor do
       ENV['YTDLP_TRANSCRIPT_LANGS'] = original
     end
   end
+
+  describe '#cleanup_dir' do
+    it 'does not raise when cleanup fails' do
+      allow(File).to receive(:exist?).with('/tmp/transcript').and_return(true)
+      allow(FileUtils).to receive(:remove_entry).with('/tmp/transcript').and_raise(StandardError, 'busy')
+
+      expect { described_class.new.send(:cleanup_dir, '/tmp/transcript') }.not_to raise_error
+    end
+  end
 end

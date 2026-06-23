@@ -39,7 +39,7 @@ class YouTubeTranscriptExtractor
     warn "yt-dlp transcript extraction unavailable: #{e.message}"
     nil
   ensure
-    FileUtils.remove_entry(dir) if dir && File.exist?(dir)
+    cleanup_dir(dir)
   end
 
   def parse_vtt(content)
@@ -91,5 +91,13 @@ class YouTubeTranscriptExtractor
        .split(',')
        .map { |lang| lang.strip.downcase.gsub(/\.\*\z/, '').gsub(/\W+\z/, '') }
        .reject(&:empty?)
+  end
+
+  def cleanup_dir(dir)
+    return unless dir && File.exist?(dir)
+
+    FileUtils.remove_entry(dir)
+  rescue => e
+    warn "Failed to remove transcript directory #{dir}: #{e.class}: #{e.message}"
   end
 end
