@@ -27,7 +27,26 @@ LOCALES = {
     stop_not_found: "Download already completed or not found.",
     playlist_limited: ->(limit, total) { "Playlist has #{total} items. I will download only the first #{limit}." },
     server_busy: ->(limit) { "Server is busy. Please try again later (max #{limit} downloads at once)." },
-    download_failed: "Sorry, something went wrong while processing your download. Please try again later."
+    download_failed: "Sorry, something went wrong while processing your download. Please try again later.",
+    language_set: "Language set to English.",
+    language_usage: "Use /language en or /language ru.",
+    material_saved: "Material saved. Choose what to do next:",
+    no_material: "First send a video link or text material.",
+    content_storage_unavailable: "Content storage is unavailable. Please try again later.",
+    ai_not_configured: "AI features are not configured. Set OPENAI_API_KEY first.",
+    ai_processing: "Thinking…",
+    ai_busy: ->(limit) { "AI features are busy. Please try again later (max #{limit} AI jobs at once)." },
+    ai_failed: "AI request failed. Please try again later.",
+    ask_usage: "Use /ask your question about the last material.",
+    ask_not_allowed: "This mode is currently available only to allowed users.",
+    ask_unrelated: "This mode only answers questions about the current material. Please ask something related to this video, audio, or text.",
+    make_audio_button: "🎧 Make audio",
+    summary_button: "📝 Summary",
+    thinking_card_button: "🧠 Thinking card",
+    ask_button: "❓ Ask a question",
+    save_button: "💾 Save",
+    ask_prompt: "Send /ask followed by your question about this material.",
+    audio_done: ->(title, minutes) { "🎧 Done: #{title}\nLength: approximately #{minutes} min\nMode: cleaned audio" }
   },
   'ru' => {
     start:         "Пришли ссылку на видео или плейлист YouTube, я верну MP3.",
@@ -55,13 +74,37 @@ LOCALES = {
     stop_not_found: "Загрузка уже завершена или не найдена.",
     playlist_limited: ->(limit, total) { "В плейлисте #{total} видео. Скачаю только первые #{limit}." },
     server_busy: ->(limit) { "Сервер занят. Попробуйте позже (одновременно максимум #{limit} загрузок)." },
-    download_failed: "Произошла ошибка при обработке загрузки. Попробуйте позже."
+    download_failed: "Произошла ошибка при обработке загрузки. Попробуйте позже.",
+    language_set: "Язык переключен на русский.",
+    language_usage: "Используй /language en или /language ru.",
+    material_saved: "Материал сохранен. Выбери, что сделать дальше:",
+    no_material: "Сначала отправь ссылку на видео или текстовый материал.",
+    content_storage_unavailable: "Хранилище материалов недоступно. Попробуй позже.",
+    ai_not_configured: "AI-функции не настроены. Сначала задай OPENAI_API_KEY.",
+    ai_processing: "Думаю…",
+    ai_busy: ->(limit) { "AI-функции сейчас заняты. Попробуй позже (одновременно максимум #{limit} AI-задач)." },
+    ai_failed: "Не удалось выполнить AI-запрос. Попробуй позже.",
+    ask_usage: "Используй /ask и вопрос по последнему материалу.",
+    ask_not_allowed: "Этот режим пока доступен только разрешенным пользователям.",
+    ask_unrelated: "Этот режим отвечает только по текущему материалу. Задай вопрос, связанный с этим видео, аудио или текстом.",
+    make_audio_button: "🎧 Сделать аудио",
+    summary_button: "📝 Саммари",
+    thinking_card_button: "🧠 Карточка мышления",
+    ask_button: "❓ Задать вопрос",
+    save_button: "💾 Сохранить",
+    ask_prompt: "Отправь /ask и свой вопрос по этому материалу.",
+    audio_done: ->(title, minutes) { "🎧 Готово: #{title}\nДлина: примерно #{minutes} мин\nРежим: очищенное аудио" }
   }
 }
 
-def t(message, key, *args)
-  lang = message.from&.language_code || 'en'
-  dict = LOCALES[lang] || LOCALES['en']
+def t_lang(lang, key, *args)
+  normalized = lang.to_s.downcase.start_with?('ru') ? 'ru' : 'en'
+  dict = LOCALES[normalized] || LOCALES['en']
   value = dict[key]
   value.is_a?(Proc) ? value.call(*args) : value
+end
+
+def t(message, key, *args)
+  lang = message.from&.language_code || 'en'
+  t_lang(lang, key, *args)
 end
