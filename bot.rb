@@ -312,7 +312,12 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         next
       end
 
-      content_repo.set_language(telegram_user_id: message.from&.id, language: requested_lang)
+      saved_lang = content_repo.set_language(telegram_user_id: message.from&.id, language: requested_lang)
+      unless saved_lang
+        TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :content_storage_unavailable), sleep_on_retry: false)
+        next
+      end
+
       TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(requested_lang, :language_set), sleep_on_retry: false)
       next
     end
