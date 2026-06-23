@@ -1,4 +1,3 @@
-require 'tmpdir'
 require 'fileutils'
 require_relative '../telegram_file_downloader'
 
@@ -31,5 +30,20 @@ RSpec.describe TelegramFileDownloader do
 
     expect { downloader.download(file_id: 'file-1', title: 'video') }
       .to raise_error(/Telegram file download failed: 404/)
+  end
+
+  it 'uses numeric download timeout environment values' do
+    original_timeout = ENV['TELEGRAM_FILE_DOWNLOAD_TIMEOUT']
+    original_open_timeout = ENV['TELEGRAM_FILE_DOWNLOAD_OPEN_TIMEOUT']
+    ENV['TELEGRAM_FILE_DOWNLOAD_TIMEOUT'] = '45'
+    ENV['TELEGRAM_FILE_DOWNLOAD_OPEN_TIMEOUT'] = '7'
+
+    connection = downloader.send(:connection)
+
+    expect(connection.options.timeout).to eq(45)
+    expect(connection.options.open_timeout).to eq(7)
+  ensure
+    ENV['TELEGRAM_FILE_DOWNLOAD_TIMEOUT'] = original_timeout
+    ENV['TELEGRAM_FILE_DOWNLOAD_OPEN_TIMEOUT'] = original_open_timeout
   end
 end

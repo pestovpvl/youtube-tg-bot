@@ -192,8 +192,9 @@ end
 def cleanup_downloaded_media(path)
   return unless path
 
-  dir = File.dirname(path)
-  if dir.include?(File.join('downloads', 'telegram_media'))
+  dir = File.expand_path(File.dirname(path))
+  base_dir = File.expand_path(File.join('downloads', 'telegram_media'))
+  if dir.start_with?("#{base_dir}#{File::SEPARATOR}")
     FileUtils.remove_entry(dir) if File.exist?(dir)
   else
     FileUtils.rm_f(path)
