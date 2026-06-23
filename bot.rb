@@ -56,9 +56,11 @@ TELEGRAM_CONNECTION_TIMEOUT = env_integer_with_default('TELEGRAM_CONNECTION_TIME
 TELEGRAM_CONNECTION_OPEN_TIMEOUT = env_integer_with_default('TELEGRAM_CONNECTION_OPEN_TIMEOUT', 30, min: 1)
 
 MAX_CONCURRENT_DOWNLOADS = (ENV['MAX_CONCURRENT_DOWNLOADS'] || 3).to_i
+MAX_CONCURRENT_AI_JOBS = [(ENV['MAX_CONCURRENT_AI_JOBS'] || 2).to_i, 1].max
 PROGRESS_EVERY = [(ENV['PROGRESS_EVERY'] || 5).to_i, 1].max
 Thread.report_on_exception = true
 downloads = DownloadManager.new(max_concurrent: MAX_CONCURRENT_DOWNLOADS)
+ai_jobs = DownloadManager.new(max_concurrent: MAX_CONCURRENT_AI_JOBS)
 downloads_repo =
   begin
     DownloadsRepository.new
@@ -111,7 +113,7 @@ def estimate_minutes(text)
   [[(words / 150.0).ceil, 1].max, 999].min
 end
 
-def material_markup(message, material_id, lang)
+def material_markup(material_id, lang)
   kb = [
     [
       Telegram::Bot::Types::InlineKeyboardButton.new(
@@ -225,6 +227,12 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           next
         end
 
+        reserve_status, = ai_jobs.reserve(chat_id, message.from&.id)
+        unless reserve_status == :reserved
+          TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :ai_busy, MAX_CONCURRENT_AI_JOBS), sleep_on_retry: false)
+          next
+        end
+
         Thread.new do
           begin
             case action
@@ -261,6 +269,8 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           rescue => e
             warn "Content action failed: #{e.class}: #{e.message}"
             TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :ai_failed), sleep_on_retry: false)
+          ensure
+            ai_jobs.finish(chat_id)
           end
         end
       else
@@ -312,6 +322,12 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         next
       end
 
+      reserve_status, = ai_jobs.reserve(message.chat.id, message.from&.id)
+      unless reserve_status == :reserved
+        TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :ai_busy, MAX_CONCURRENT_AI_JOBS), sleep_on_retry: false)
+        next
+      end
+
       TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :ai_processing), sleep_on_retry: false)
       Thread.new do
         begin
@@ -326,6 +342,8 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         rescue => e
           warn "Ask failed: #{e.class}: #{e.message}"
           TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :ai_failed), sleep_on_retry: false)
+        ensure
+          ai_jobs.finish(message.chat.id)
         end
       end
       next
@@ -514,7 +532,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
                   bot.api,
                   chat_id,
                   t_lang(lang, :material_saved),
-                  reply_markup: material_markup(locale_message, material_id, lang),
+                  reply_markup: material_markup(material_id, lang),
                   sleep_on_retry: false
                 )
               end
@@ -579,7 +597,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           bot.api,
           message.chat.id,
           t_lang(lang, :material_saved),
-          reply_markup: material_markup(message, material_id, lang),
+          reply_markup: material_markup(material_id, lang),
           sleep_on_retry: false
         )
       else

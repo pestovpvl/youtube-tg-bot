@@ -93,7 +93,7 @@ class AIThinkingService
 
     dir = File.join('downloads', 'tts')
     FileUtils.mkdir_p(dir)
-    basename = safe_filename(title || (lang == 'ru' ? 'audio' : 'audio'))
+    basename = safe_filename(title || 'audio')
     path = File.join(dir, "#{basename}-#{SecureRandom.hex(4)}.mp3")
     File.binwrite(path, response.body)
     path

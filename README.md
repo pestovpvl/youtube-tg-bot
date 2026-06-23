@@ -66,7 +66,7 @@ OPENAI_TTS_MODEL – OpenAI text-to-speech model (default: `gpt-4o-mini-tts`).
 
 OPENAI_TTS_VOICE – OpenAI text-to-speech voice (default: `alloy`).
 
-ALLOWED_AI_USER_IDS – comma-separated Telegram user IDs allowed to use `/ask` and `/question`.
+ALLOWED_AI_USER_IDS – comma-separated Telegram user IDs allowed to use all AI/content features: text materials, AI buttons, `/ask`, and `/question`.
 
 AI_MAX_CONTEXT_CHARS – max material context sent to the text model (default: `18000`).
 
@@ -77,6 +77,8 @@ TRANSCRIPTION_AUDIO_BITRATE – bitrate for compressed audio before OpenAI trans
 TRANSCRIPTION_SEGMENT_SECONDS – segment length for transcription chunks (default: `600`).
 
 TRANSCRIPTION_MAX_UPLOAD_BYTES – max bytes per transcription upload, kept below OpenAI's 25 MB file limit by default (default: `25165824`, 24 MiB).
+
+MAX_CONCURRENT_AI_JOBS – max concurrent AI/content jobs across the process (default: `2`). The bot also allows only one active AI job per chat.
 
 ## Content Thinking
 
@@ -94,7 +96,7 @@ After a material is saved, the bot shows buttons:
 - `Ask a question` / `Задать вопрос`
 - `Save` / `Сохранить`
 
-Custom questions are intentionally restricted. A user must be listed in `ALLOWED_AI_USER_IDS`, and `/ask` answers are generated only from the last material in that chat.
+AI/content features are intentionally restricted. A user must be listed in `ALLOWED_AI_USER_IDS` to save text materials, receive AI buttons after YouTube downloads, generate summaries/cards/audio, or use `/ask`. Existing YouTube-to-MP3 conversion remains available to everyone.
 
 ## Download History
 
