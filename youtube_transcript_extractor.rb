@@ -33,6 +33,9 @@ class YouTubeTranscriptExtractor
 
     transcript = files.map { |file| parse_vtt(File.read(file)) }.join("\n\n").strip
     transcript.empty? ? nil : transcript
+  rescue Errno::ENOENT => e
+    warn "yt-dlp transcript extraction unavailable: #{e.message}"
+    nil
   ensure
     FileUtils.remove_entry(dir) if dir && File.exist?(dir)
   end

@@ -51,4 +51,14 @@ RSpec.describe AudioTranscriptionService do
       expect(body).to include('MP3DATA')
     end
   end
+
+  describe '#run_ffmpeg' do
+    it 'returns false when ffmpeg is unavailable' do
+      allow(Open3).to receive(:capture3).and_raise(Errno::ENOENT, 'ffmpeg')
+
+      result = service.send(:run_ffmpeg, ['ffmpeg', '-version'], 'test')
+
+      expect(result).to be(false)
+    end
+  end
 end
