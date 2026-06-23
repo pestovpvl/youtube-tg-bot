@@ -98,8 +98,7 @@ def material_text(material)
   [
     material && material['cleaned_text'],
     material && material['transcript'],
-    material && material['original_text'],
-    material && material['source_url']
+    material && material['original_text']
   ].find { |value| value && !value.to_s.strip.empty? }.to_s
 end
 
@@ -151,6 +150,11 @@ def recent_outputs(content_repo, material_id)
   %w[summary thinking_card].map do |type|
     content_repo&.latest_output(material_id: material_id, output_type: type)
   end.compact
+end
+
+def reserve_ai_job(ai_jobs, chat_id, user_id)
+  reserve_status, = ai_jobs.reserve(chat_id, user_id)
+  reserve_status == :reserved
 end
 
 Telegram::Bot.configure do |config|
@@ -227,8 +231,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           next
         end
 
-        reserve_status, = ai_jobs.reserve(chat_id, message.from&.id)
-        unless reserve_status == :reserved
+        unless reserve_ai_job(ai_jobs, chat_id, message.from&.id)
           TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :ai_busy, MAX_CONCURRENT_AI_JOBS), sleep_on_retry: false)
           next
         end
@@ -322,8 +325,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         next
       end
 
-      reserve_status, = ai_jobs.reserve(message.chat.id, message.from&.id)
-      unless reserve_status == :reserved
+      unless reserve_ai_job(ai_jobs, message.chat.id, message.from&.id)
         TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :ai_busy, MAX_CONCURRENT_AI_JOBS), sleep_on_retry: false)
         next
       end
@@ -481,12 +483,20 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
 
               if material_id && transcript.to_s.strip.empty? && audio_transcription_service.configured?
                 begin
-                  audio_transcript = files.map do |file|
-                    audio_transcription_service.transcribe_file(file, prompt: u)
-                  end.reject(&:empty?).join("\n\n")
-                  unless audio_transcript.empty?
-                    transcript_parts << audio_transcript
-                    content_repo&.update_material_text(material_id: material_id, transcript: transcript_parts.join("\n\n"))
+                  if reserve_ai_job(ai_jobs, chat_id, user_id)
+                    begin
+                      audio_transcript = files.map do |file|
+                        audio_transcription_service.transcribe_file(file, prompt: u)
+                      end.reject(&:empty?).join("\n\n")
+                      unless audio_transcript.empty?
+                        transcript_parts << audio_transcript
+                        content_repo&.update_material_text(material_id: material_id, transcript: transcript_parts.join("\n\n"))
+                      end
+                    ensure
+                      ai_jobs.finish(chat_id)
+                    end
+                  else
+                    warn "Skipping audio transcription for #{u}: AI concurrency limit reached"
                   end
                 rescue => e
                   warn "Audio transcription failed for #{u}: #{e.class}: #{e.message}"

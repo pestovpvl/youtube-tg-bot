@@ -2,13 +2,14 @@ require 'sqlite3'
 require 'time'
 require 'fileutils'
 require 'json'
+require_relative 'sqlite_database_lock'
 
 class ContentRepository
   DEFAULT_DB_PATH = 'db/downloads.sqlite3'
 
   def initialize(db_path: nil)
     @db_path = db_path || ENV.fetch('DATABASE_URL', DEFAULT_DB_PATH)
-    @db_mutex = Mutex.new
+    @db_mutex = SQLiteDatabaseLock.for(@db_path)
     ensure_directory!
     @db = SQLite3::Database.new(@db_path)
     @db.results_as_hash = true

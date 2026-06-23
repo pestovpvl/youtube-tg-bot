@@ -1,6 +1,14 @@
 require_relative '../youtube_transcript_extractor'
 
 RSpec.describe YouTubeTranscriptExtractor do
+  describe '#extract' do
+    it 'returns nil when yt-dlp is unavailable' do
+      allow(Open3).to receive(:capture3).and_raise(Errno::ENOENT, 'yt-dlp')
+
+      expect(described_class.new.extract('https://youtu.be/example')).to be_nil
+    end
+  end
+
   describe '#parse_vtt' do
     it 'removes timestamps, tags, metadata, and repeated caption lines' do
       content = <<~VTT

@@ -176,6 +176,9 @@ class AudioTranscriptionService
       return false
     end
     true
+  rescue Errno::ENOENT => e
+    warn "ffmpeg #{label} unavailable: #{e.message}"
+    false
   end
 
   def env_integer(name, default, min:)
