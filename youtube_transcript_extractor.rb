@@ -1,4 +1,5 @@
 require 'fileutils'
+require 'cgi'
 require 'open3'
 require 'securerandom'
 
@@ -31,7 +32,8 @@ class YouTubeTranscriptExtractor
     files = Dir.glob(File.join(dir, '*.vtt')).sort
     return nil if files.empty?
 
-    transcript = files.map { |file| parse_vtt(File.read(file)) }.join("\n\n").strip
+    transcript_file = select_best_vtt(files)
+    transcript = parse_vtt(File.read(transcript_file)).strip
     transcript.empty? ? nil : transcript
   rescue Errno::ENOENT => e
     warn "yt-dlp transcript extraction unavailable: #{e.message}"
@@ -66,11 +68,28 @@ class YouTubeTranscriptExtractor
   end
 
   def clean_caption_line(line)
-    line.gsub(/<[^>]+>/, '')
-        .gsub(/&amp;/, '&')
-        .gsub(/&lt;/, '<')
-        .gsub(/&gt;/, '>')
-        .gsub(/\[[^\]]+\]/, '')
-        .strip
+    cleaned = line.gsub(/<[^>]+>/, '')
+                  .gsub(/\[[^\]]+\]/, '')
+                  .strip
+    CGI.unescapeHTML(cleaned)
+  end
+
+  def select_best_vtt(files)
+    language_preferences.each do |lang|
+      match = files.find do |file|
+        basename = File.basename(file).downcase
+        basename.match?(/(?:\.|-)#{Regexp.escape(lang)}(?:[.\-_]|$)/)
+      end
+      return match if match
+    end
+
+    files.first
+  end
+
+  def language_preferences
+    ENV.fetch('YTDLP_TRANSCRIPT_LANGS', DEFAULT_LANGS)
+       .split(',')
+       .map { |lang| lang.strip.downcase.gsub(/\.\*\z/, '').gsub(/\W+\z/, '') }
+       .reject(&:empty?)
   end
 end

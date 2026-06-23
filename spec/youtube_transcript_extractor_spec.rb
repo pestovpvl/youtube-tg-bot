@@ -17,17 +17,32 @@ RSpec.describe YouTubeTranscriptExtractor do
         Language: en
 
         00:00:00.000 --> 00:00:02.000
-        <c>Hello &amp; welcome</c>
+        <c>Hello &amp; welcome &quot;friend&#39;s&quot;</c>
 
         00:00:02.000 --> 00:00:04.000
-        <c>Hello &amp; welcome</c>
+        <c>Hello &amp; welcome &quot;friend&#39;s&quot;</c>
 
         00:00:04.000 --> 00:00:06.000
         [Music]
         This matters.
       VTT
 
-      expect(described_class.new.parse_vtt(content)).to eq('Hello & welcome This matters.')
+      expect(described_class.new.parse_vtt(content)).to eq('Hello & welcome "friend\'s" This matters.')
+    end
+  end
+
+  describe '#select_best_vtt' do
+    it 'prefers the first configured language instead of concatenating all tracks' do
+      original = ENV['YTDLP_TRANSCRIPT_LANGS']
+      ENV['YTDLP_TRANSCRIPT_LANGS'] = 'ru,en.*'
+      files = [
+        '/tmp/video.en.vtt',
+        '/tmp/video.ru.vtt'
+      ]
+
+      expect(described_class.new.send(:select_best_vtt, files)).to eq('/tmp/video.ru.vtt')
+    ensure
+      ENV['YTDLP_TRANSCRIPT_LANGS'] = original
     end
   end
 end
