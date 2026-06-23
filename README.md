@@ -13,7 +13,7 @@ A simple Telegram bot that takes a YouTube video or playlist link and returns MP
 - Sends MP3 files directly via Telegram.
 - Cleans up temporary files after sending.
 - Multi-language responses (English and Russian, auto-detected from Telegram `language_code`).
-- Stores text/link materials and offers AI actions: text-to-speech audio, summary, thinking card, and allowlisted `/ask` questions about the last material.
+- Stores text/link/uploaded media materials and offers AI actions: text-to-speech audio, summary, thinking card, and allowlisted `/ask` questions about the last material.
 
 ## Requirements
 - Ruby 3.x
@@ -87,6 +87,7 @@ The bot now stores processed materials in SQLite:
 - YouTube links are saved after a request is accepted.
 - For YouTube links, the bot tries to extract manual or auto subtitles with `yt-dlp` and saves them as the material transcript.
 - If subtitles are not available and `OPENAI_API_KEY` is configured, the bot falls back to OpenAI transcription: it compresses audio to MP3, removes silence, splits it into parts, transcribes each part, and stores the combined transcript.
+- Uploaded Telegram voice, audio, video, and document messages from allowlisted users are downloaded, transcribed with OpenAI, saved as materials, and then get the same AI action buttons.
 - Plain text and forwarded text are saved as materials.
 - User language can be set with `/language en` or `/language ru`.
 
@@ -122,6 +123,7 @@ Content materials are stored separately in the same SQLite database when content
 - Click `Summary` for a text material.
 - Click `Thinking card` for a text material.
 - Click `Make audio` for a text material and confirm an MP3 is returned.
+- Send a Telegram video file as an allowed user and confirm the bot transcribes it and returns AI buttons.
 - Send `/ask Why is this important?` from an allowed Telegram user after a material was saved.
 - Send `/ask ...` from a non-allowed user and confirm the bot refuses.
 - Send a YouTube link and confirm the existing MP3 conversion still works and the AI buttons appear after completion.
