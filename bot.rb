@@ -209,7 +209,11 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           next
         end
 
-        material = content_repo.find_material(material_id)
+        material = content_repo.find_material_for_user(
+          material_id: material_id,
+          telegram_user_id: message.from&.id,
+          chat_id: chat_id
+        )
         unless material
           bot.api.answer_callback_query(callback_query_id: message.id, text: t_lang(lang, :no_material), show_alert: false)
           next
@@ -256,10 +260,14 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
 
               title = material_title(material)
               audio_path = ai_service.speech_to_file(source_text, lang: lang, title: title)
-              prepared_files = FileWorker.new(audio_path, bot, chat_id, message.message).process
-              messenger = Messenger.new
-              prepared_files.each do |prepared_file|
-                messenger.send_audio(bot.api, chat_id, prepared_file, message.message)
+              begin
+                prepared_files = FileWorker.new(audio_path, bot, chat_id, message.message).process
+                messenger = Messenger.new
+                prepared_files.each do |prepared_file|
+                  messenger.send_audio(bot.api, chat_id, prepared_file, message.message)
+                end
+              ensure
+                FileUtils.rm_f(audio_path)
               end
               content_repo.create_output(material_id: material_id, output_type: 'audio', metadata: { title: title })
               TelegramUtils.send_message_with_retry(

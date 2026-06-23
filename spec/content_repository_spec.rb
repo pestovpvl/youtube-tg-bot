@@ -33,6 +33,21 @@ RSpec.describe ContentRepository do
     expect(material['language']).to eq('en')
   end
 
+  it 'finds a material only for the owning user and chat' do
+    id = repo.create_material(
+      telegram_user_id: 123,
+      chat_id: 456,
+      message_id: 789,
+      source_type: 'text',
+      title: 'Private material',
+      language: 'en'
+    )
+
+    expect(repo.find_material_for_user(material_id: id, telegram_user_id: 123, chat_id: 456)['id']).to eq(id)
+    expect(repo.find_material_for_user(material_id: id, telegram_user_id: 999, chat_id: 456)).to be_nil
+    expect(repo.find_material_for_user(material_id: id, telegram_user_id: 123, chat_id: 999)).to be_nil
+  end
+
   it 'returns the latest material for a user and chat' do
     first_id = repo.create_material(telegram_user_id: 1, chat_id: 2, message_id: 1, source_type: 'text', title: 'First', language: 'en')
     second_id = repo.create_material(telegram_user_id: 1, chat_id: 2, message_id: 2, source_type: 'text', title: 'Second', language: 'en')

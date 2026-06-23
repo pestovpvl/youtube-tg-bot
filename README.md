@@ -18,6 +18,7 @@ A simple Telegram bot that takes a YouTube video or playlist link and returns MP
 ## Requirements
 - Ruby 3.x
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) installed and available in `$PATH`
+- [ffmpeg](https://ffmpeg.org/) installed and available in `$PATH` for audio conversion, splitting, silence removal, and transcription preprocessing
 - Telegram Bot API token
 
 ## Setup
@@ -91,7 +92,7 @@ The bot now stores processed materials in SQLite:
 
 After a material is saved, the bot shows buttons:
 - `Make audio` / `Сделать аудио`
-- `Summary`
+- `Summary` / `Саммари`
 - `Thinking card` / `Карточка мышления`
 - `Ask a question` / `Задать вопрос`
 - `Save` / `Сохранить`
