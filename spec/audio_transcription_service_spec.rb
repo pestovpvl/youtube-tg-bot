@@ -1,0 +1,54 @@
+require 'tmpdir'
+require 'fileutils'
+require_relative '../audio_transcription_service'
+
+RSpec.describe AudioTranscriptionService do
+  let(:service) { described_class.new(api_key: 'test-key', model: 'gpt-4o-transcribe') }
+
+  describe '#configured?' do
+    it 'returns false without an API key' do
+      expect(described_class.new(api_key: '').configured?).to be(false)
+    end
+  end
+
+  describe '#parse_transcription_response' do
+    it 'parses json text responses' do
+      result = service.send(:parse_transcription_response, '{"text":"hello"}')
+
+      expect(result).to eq('hello')
+    end
+
+    it 'keeps plain text responses' do
+      result = service.send(:parse_transcription_response, 'hello')
+
+      expect(result).to eq('hello')
+    end
+  end
+
+  describe '#multipart_body' do
+    let(:tmp_dir) { Dir.mktmpdir }
+    let(:audio_path) { File.join(tmp_dir, 'part.mp3') }
+
+    after do
+      FileUtils.remove_entry(tmp_dir) if File.exist?(tmp_dir)
+    end
+
+    it 'includes model, prompt, and file bytes' do
+      File.binwrite(audio_path, 'MP3DATA')
+
+      body = service.send(
+        :multipart_body,
+        'boundary',
+        fields: { 'model' => 'gpt-4o-transcribe', 'prompt' => 'context' },
+        file_path: audio_path
+      )
+
+      expect(body).to include('name="model"')
+      expect(body).to include('gpt-4o-transcribe')
+      expect(body).to include('name="prompt"')
+      expect(body).to include('context')
+      expect(body).to include('filename="part.mp3"')
+      expect(body).to include('MP3DATA')
+    end
+  end
+end

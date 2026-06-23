@@ -10,6 +10,10 @@ require_relative 'download_manager'
 require_relative 'telegram_utils'
 require_relative 'downloads_repository'
 require_relative 'source_url_sanitizer'
+require_relative 'content_repository'
+require_relative 'ai_thinking_service'
+require_relative 'youtube_transcript_extractor'
+require_relative 'audio_transcription_service'
 
 class NullDownloadsRepository
   def create(**)
@@ -62,6 +66,90 @@ downloads_repo =
     warn "DownloadsRepository initialization failed: #{e.class}: #{e.message}"
     NullDownloadsRepository.new
   end
+content_repo =
+  begin
+    ContentRepository.new
+  rescue StandardError => e
+    warn "ContentRepository initialization failed: #{e.class}: #{e.message}"
+    nil
+  end
+ai_service = AIThinkingService.new
+transcript_extractor = YouTubeTranscriptExtractor.new
+audio_transcription_service = AudioTranscriptionService.new
+
+def allowed_ai_user?(user_id)
+  allowed_ids = ENV.fetch('ALLOWED_AI_USER_IDS', '')
+                   .split(',')
+                   .map { |id| id.strip.to_i }
+                   .reject(&:zero?)
+  allowed_ids.include?(user_id.to_i)
+end
+
+def message_lang(message, content_repo)
+  stored = content_repo&.language_for(message.from&.id)
+  return stored if stored
+
+  message.from&.language_code.to_s.downcase.start_with?('ru') ? 'ru' : 'en'
+end
+
+def material_text(material)
+  [
+    material && material['cleaned_text'],
+    material && material['transcript'],
+    material && material['original_text'],
+    material && material['source_url']
+  ].find { |value| value && !value.to_s.strip.empty? }.to_s
+end
+
+def material_title(material)
+  title = material && material['title'].to_s.strip
+  title.empty? ? "material-#{material && material['id']}" : title
+end
+
+def estimate_minutes(text)
+  words = text.to_s.split(/\s+/).reject(&:empty?).size
+  [[(words / 150.0).ceil, 1].max, 999].min
+end
+
+def material_markup(message, material_id, lang)
+  kb = [
+    [
+      Telegram::Bot::Types::InlineKeyboardButton.new(
+        text: t_lang(lang, :make_audio_button),
+        callback_data: "content:audio:#{material_id}"
+      )
+    ],
+    [
+      Telegram::Bot::Types::InlineKeyboardButton.new(
+        text: t_lang(lang, :summary_button),
+        callback_data: "content:summary:#{material_id}"
+      ),
+      Telegram::Bot::Types::InlineKeyboardButton.new(
+        text: t_lang(lang, :thinking_card_button),
+        callback_data: "content:thinking:#{material_id}"
+      )
+    ],
+    [
+      Telegram::Bot::Types::InlineKeyboardButton.new(
+        text: t_lang(lang, :ask_button),
+        callback_data: "content:ask:#{material_id}"
+      )
+    ],
+    [
+      Telegram::Bot::Types::InlineKeyboardButton.new(
+        text: t_lang(lang, :save_button),
+        callback_data: "content:save:#{material_id}"
+      )
+    ]
+  ]
+  Telegram::Bot::Types::InlineKeyboardMarkup.new(inline_keyboard: kb)
+end
+
+def recent_outputs(content_repo, material_id)
+  %w[summary thinking_card].map do |type|
+    content_repo&.latest_output(material_id: material_id, output_type: type)
+  end.compact
+end
 
 Telegram::Bot.configure do |config|
   config.connection_timeout = TELEGRAM_CONNECTION_TIMEOUT
@@ -99,6 +187,82 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
             show_alert: false
           )
         end
+      elsif data.start_with?('content:')
+        _prefix, action, raw_material_id = data.split(':', 3)
+        material_id = raw_material_id.to_i
+        chat_id = message.message&.chat&.id
+        lang = message.from&.language_code.to_s.downcase.start_with?('ru') ? 'ru' : 'en'
+
+        unless chat_id && content_repo
+          bot.api.answer_callback_query(callback_query_id: message.id)
+          next
+        end
+
+        unless allowed_ai_user?(message.from&.id)
+          bot.api.answer_callback_query(callback_query_id: message.id, text: t_lang(lang, :ask_not_allowed), show_alert: false)
+          next
+        end
+
+        material = content_repo.find_material(material_id)
+        unless material
+          bot.api.answer_callback_query(callback_query_id: message.id, text: t_lang(lang, :no_material), show_alert: false)
+          next
+        end
+
+        lang = material['language'] || lang
+        bot.api.answer_callback_query(callback_query_id: message.id, text: t_lang(lang, :ai_processing), show_alert: false)
+
+        if action == 'ask'
+          TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :ask_prompt), sleep_on_retry: false)
+          next
+        elsif action == 'save'
+          TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :material_saved), sleep_on_retry: false)
+          next
+        end
+
+        unless ai_service.configured?
+          TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :ai_not_configured), sleep_on_retry: false)
+          next
+        end
+
+        Thread.new do
+          begin
+            case action
+            when 'summary'
+              text = ai_service.summarize(material, lang: lang, outputs: recent_outputs(content_repo, material_id))
+              content_repo.create_output(material_id: material_id, output_type: 'summary', content_text: text)
+              TelegramUtils.send_message_with_retry(bot.api, chat_id, text, sleep_on_retry: false)
+            when 'thinking'
+              text = ai_service.thinking_card(material, lang: lang, outputs: recent_outputs(content_repo, material_id))
+              content_repo.create_output(material_id: material_id, output_type: 'thinking_card', content_text: text)
+              TelegramUtils.send_message_with_retry(bot.api, chat_id, text, sleep_on_retry: false)
+            when 'audio'
+              source_text = material_text(material)
+              if source_text.empty?
+                TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :no_material), sleep_on_retry: false)
+                next
+              end
+
+              title = material_title(material)
+              audio_path = ai_service.speech_to_file(source_text, lang: lang, title: title)
+              prepared_files = FileWorker.new(audio_path, bot, chat_id, message.message).process
+              messenger = Messenger.new
+              prepared_files.each do |prepared_file|
+                messenger.send_audio(bot.api, chat_id, prepared_file, message.message)
+              end
+              content_repo.create_output(material_id: material_id, output_type: 'audio', metadata: { title: title })
+              TelegramUtils.send_message_with_retry(
+                bot.api,
+                chat_id,
+                t_lang(lang, :audio_done, title, estimate_minutes(source_text)),
+                sleep_on_retry: false
+              )
+            end
+          rescue => e
+            warn "Content action failed: #{e.class}: #{e.message}"
+            TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :ai_failed), sleep_on_retry: false)
+          end
+        end
       else
         bot.api.answer_callback_query(callback_query_id: message.id)
       end
@@ -108,6 +272,64 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
     next unless message.is_a?(Telegram::Bot::Types::Message)
     text = message.text.to_s.strip
     next if text.empty?
+
+    lang = message_lang(message, content_repo)
+
+    if text.start_with?('/language')
+      requested_lang = text.split(/\s+/, 2)[1].to_s.strip.downcase
+      unless %w[ru en].include?(requested_lang)
+        TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :language_usage), sleep_on_retry: false)
+        next
+      end
+
+      content_repo&.set_language(telegram_user_id: message.from&.id, language: requested_lang)
+      TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(requested_lang, :language_set), sleep_on_retry: false)
+      next
+    end
+
+    if text.start_with?('/ask') || text.start_with?('/question')
+      command, question = text.split(/\s+/, 2)
+      question = question.to_s.strip
+
+      unless allowed_ai_user?(message.from&.id)
+        TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :ask_not_allowed), sleep_on_retry: false)
+        next
+      end
+
+      if question.empty?
+        TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :ask_usage), sleep_on_retry: false)
+        next
+      end
+
+      material = content_repo&.last_material(telegram_user_id: message.from&.id, chat_id: message.chat.id)
+      unless material
+        TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :no_material), sleep_on_retry: false)
+        next
+      end
+
+      unless ai_service.configured?
+        TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :ai_not_configured), sleep_on_retry: false)
+        next
+      end
+
+      TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :ai_processing), sleep_on_retry: false)
+      Thread.new do
+        begin
+          answer = ai_service.answer_question(
+            material,
+            question,
+            lang: material['language'] || lang,
+            outputs: recent_outputs(content_repo, material['id'])
+          )
+          content_repo.create_output(material_id: material['id'], output_type: 'custom_question', content_text: answer, metadata: { question: question })
+          TelegramUtils.send_message_with_retry(bot.api, message.chat.id, answer, sleep_on_retry: false)
+        rescue => e
+          warn "Ask failed: #{e.class}: #{e.message}"
+          TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :ai_failed), sleep_on_retry: false)
+        end
+      end
+      next
+    end
 
     source_url = SourceUrlSanitizer.sanitize(text[%r{https?://\S+}])
 
@@ -146,6 +368,18 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
       end
 
       job_id = state[:job_id]
+      material_id =
+        if allowed_ai_user?(user_id)
+          content_repo&.create_material(
+            telegram_user_id: user_id,
+            chat_id: chat_id,
+            message_id: message.message_id,
+            source_type: 'link',
+            source_url: source_url,
+            title: source_url,
+            language: lang
+          )
+        end
       downloads_repo.create(
         job_id: job_id,
         chat_id: chat_id,
@@ -203,6 +437,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           had_download_failure = false
 
           begin
+            transcript_parts = []
             urls.each_with_index do |u, idx|
               break if canceled.call
               if urls.size > 1 && (idx.zero? || (idx + 1) % PROGRESS_EVERY == 0 || (idx + 1) == urls.size)
@@ -213,11 +448,33 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
                   sleep_on_retry: false
                 )
               end
+
+              if material_id
+                transcript = transcript_extractor.extract(u)
+                transcript_parts << transcript if transcript && !transcript.empty?
+                content_repo&.update_material_text(material_id: material_id, transcript: transcript_parts.join("\n\n")) unless transcript_parts.empty?
+              end
+
               files = downloader.download_mp3(u)
               if files.nil?
                 had_download_failure = true
                 next
               end
+
+              if material_id && transcript.to_s.strip.empty? && audio_transcription_service.configured?
+                begin
+                  audio_transcript = files.map do |file|
+                    audio_transcription_service.transcribe_file(file, prompt: u)
+                  end.reject(&:empty?).join("\n\n")
+                  unless audio_transcript.empty?
+                    transcript_parts << audio_transcript
+                    content_repo&.update_material_text(material_id: material_id, transcript: transcript_parts.join("\n\n"))
+                  end
+                rescue => e
+                  warn "Audio transcription failed for #{u}: #{e.class}: #{e.message}"
+                end
+              end
+
               files.each do |f|
                 break if canceled.call
                 cleanup_dir = File.join(*f.split(File::SEPARATOR)[0...2])
@@ -252,6 +509,15 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
             elsif sent_any_audio
               downloads_repo.mark_done(job_id)
               TelegramUtils.send_message_with_retry(bot.api, chat_id, t(locale_message, :done), sleep_on_retry: false)
+              if material_id
+                TelegramUtils.send_message_with_retry(
+                  bot.api,
+                  chat_id,
+                  t_lang(lang, :material_saved),
+                  reply_markup: material_markup(locale_message, material_id, lang),
+                  sleep_on_retry: false
+                )
+              end
               kb = [[
                 Telegram::Bot::Types::InlineKeyboardButton.new(text: "#{t(locale_message, :text_share_btn)}", switch_inline_query: t(locale_message, :shared_text))
               ]]
@@ -292,7 +558,33 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         end
       end
     else
-      TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t(message, :start), sleep_on_retry: false)
+      unless allowed_ai_user?(message.from&.id)
+        TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t(message, :start), sleep_on_retry: false)
+        next
+      end
+
+      material_id = content_repo&.create_material(
+        telegram_user_id: message.from&.id,
+        chat_id: message.chat.id,
+        message_id: message.message_id,
+        source_type: message.respond_to?(:forward_date) && message.forward_date ? 'forwarded_text' : 'text',
+        title: text.lines.first.to_s.strip[0, 80],
+        original_text: text,
+        cleaned_text: text,
+        language: lang
+      )
+
+      if material_id
+        TelegramUtils.send_message_with_retry(
+          bot.api,
+          message.chat.id,
+          t_lang(lang, :material_saved),
+          reply_markup: material_markup(message, material_id, lang),
+          sleep_on_retry: false
+        )
+      else
+        TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t(message, :start), sleep_on_retry: false)
+      end
     end
   end
 end

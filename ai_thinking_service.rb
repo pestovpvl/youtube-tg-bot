@@ -1,0 +1,212 @@
+require 'digest'
+require 'faraday'
+require 'json'
+require 'securerandom'
+require 'fileutils'
+
+class AIThinkingService
+  DEFAULT_TEXT_MODEL = 'gpt-4o-mini'
+  DEFAULT_TTS_MODEL = 'gpt-4o-mini-tts'
+  DEFAULT_TTS_VOICE = 'alloy'
+  MAX_CONTEXT_CHARS = (ENV['AI_MAX_CONTEXT_CHARS'] || 18_000).to_i
+
+  def initialize(api_key: ENV['OPENAI_API_KEY'], text_model: ENV['OPENAI_TEXT_MODEL'], tts_model: ENV['OPENAI_TTS_MODEL'], tts_voice: ENV['OPENAI_TTS_VOICE'])
+    @api_key = api_key.to_s.strip
+    @text_model = present_or_default(text_model, DEFAULT_TEXT_MODEL)
+    @tts_model = present_or_default(tts_model, DEFAULT_TTS_MODEL)
+    @tts_voice = present_or_default(tts_voice, DEFAULT_TTS_VOICE)
+  end
+
+  def configured?
+    !@api_key.empty?
+  end
+
+  def summarize(material, lang:, outputs: [])
+    chat_completion(
+      system_prompt(lang),
+      <<~PROMPT,
+        Create a concise summary of the material.
+
+        Required format:
+        #{summary_labels(lang)}
+
+        Material:
+        #{material_context(material, outputs)}
+      PROMPT
+      material
+    )
+  end
+
+  def thinking_card(material, lang:, outputs: [])
+    chat_completion(
+      system_prompt(lang),
+      <<~PROMPT,
+        Create a thinking card for the material.
+
+        Required format:
+        #{thinking_card_labels(lang)}
+
+        Material:
+        #{material_context(material, outputs)}
+      PROMPT
+      material
+    )
+  end
+
+  def answer_question(material, question, lang:, outputs: [])
+    chat_completion(
+      system_prompt(lang),
+      <<~PROMPT,
+        Answer the user's question only in the context of the current material.
+        If the question is unrelated to the material, refuse with exactly this sentence:
+        #{unrelated_question_text(lang)}
+
+        Required answer format:
+        #{custom_answer_labels(lang)}
+
+        Material:
+        #{material_context(material, outputs)}
+
+        User question:
+        #{question}
+      PROMPT
+      material
+    )
+  end
+
+  def speech_to_file(text, lang:, title: nil)
+    raise 'OPENAI_API_KEY is not configured' unless configured?
+
+    response = connection.post('/v1/audio/speech') do |request|
+      request.headers['Content-Type'] = 'application/json'
+      request.body = JSON.generate(
+        model: @tts_model,
+        voice: @tts_voice,
+        input: text.to_s[0, 12_000],
+        response_format: 'mp3'
+      )
+    end
+
+    unless response.success?
+      raise "OpenAI TTS failed: #{response.status} #{response.body.to_s[0, 500]}"
+    end
+
+    dir = File.join('downloads', 'tts')
+    FileUtils.mkdir_p(dir)
+    basename = safe_filename(title || (lang == 'ru' ? 'audio' : 'audio'))
+    path = File.join(dir, "#{basename}-#{SecureRandom.hex(4)}.mp3")
+    File.binwrite(path, response.body)
+    path
+  end
+
+  private
+
+  def chat_completion(system, user, material)
+    raise 'OPENAI_API_KEY is not configured' unless configured?
+
+    response = connection.post('/v1/chat/completions') do |request|
+      request.headers['Content-Type'] = 'application/json'
+      request.body = JSON.generate(
+        model: @text_model,
+        temperature: 0.2,
+        user: safety_identifier(material),
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: user }
+        ]
+      )
+    end
+
+    unless response.success?
+      raise "OpenAI request failed: #{response.status} #{response.body.to_s[0, 500]}"
+    end
+
+    body = JSON.parse(response.body)
+    body.dig('choices', 0, 'message', 'content').to_s.strip
+  end
+
+  def connection
+    @connection ||= Faraday.new(url: 'https://api.openai.com') do |faraday|
+      faraday.request :authorization, 'Bearer', @api_key
+      faraday.options.timeout = (ENV['OPENAI_TIMEOUT'] || 120).to_i
+      faraday.options.open_timeout = (ENV['OPENAI_OPEN_TIMEOUT'] || 20).to_i
+    end
+  end
+
+  def system_prompt(lang)
+    if lang == 'ru'
+      'Ты помогаешь осмысливать конкретный материал. Отвечай по-русски, кратко, структурно и только на основании текста. Если данных недостаточно, прямо скажи об этом. Не выдумывай факты.'
+    else
+      'You help reason about a specific material. Answer in English, briefly, structurally, and only from the provided text. If there is not enough information, say so directly. Do not invent facts.'
+    end
+  end
+
+  def material_context(material, outputs)
+    parts = []
+    parts << "Title: #{material['title']}" if present?(material['title'])
+    parts << "Source type: #{material['source_type']}"
+    parts << "Source URL: #{material['source_url']}" if present?(material['source_url'])
+    parts << "Original text:\n#{material['original_text']}" if present?(material['original_text'])
+    parts << "Cleaned text:\n#{material['cleaned_text']}" if present?(material['cleaned_text'])
+    parts << "Transcript:\n#{material['transcript']}" if present?(material['transcript'])
+
+    outputs.each do |output|
+      next unless output && present?(output['content_text'])
+
+      parts << "#{output['output_type']}:\n#{output['content_text']}"
+    end
+
+    context = parts.join("\n\n")
+    context.empty? ? '[No text content is available for this material.]' : context[0, MAX_CONTEXT_CHARS]
+  end
+
+  def summary_labels(lang)
+    if lang == 'ru'
+      "- Главная мысль\n- Ключевые идеи\n- Что важно запомнить\n- Практическая польза"
+    else
+      "- Main idea\n- Key points\n- What to remember\n- Practical value"
+    end
+  end
+
+  def thinking_card_labels(lang)
+    if lang == 'ru'
+      "- Главная мысль\n- Почему это важно\n- Оценка пользы: 0-10\n- Почему такая оценка\n- 3 вопроса для размышления\n- Главный вопрос\n- Что мне стоит проговорить"
+    else
+      "- Main idea\n- Why it matters\n- Usefulness score: 0-10\n- Why this score\n- 3 reflection questions\n- Main question\n- What I should say out loud"
+    end
+  end
+
+  def custom_answer_labels(lang)
+    if lang == 'ru'
+      "- Короткий прямой ответ\n- Объяснение на основе материала\n- Практический вывод\n- Уточняющий вопрос"
+    else
+      "- Short direct answer\n- Explanation based on the material\n- Practical takeaway\n- Clarifying question"
+    end
+  end
+
+  def unrelated_question_text(lang)
+    if lang == 'ru'
+      'Этот режим отвечает только по текущему материалу. Задай вопрос, связанный с этим видео, аудио или текстом.'
+    else
+      'This mode only answers questions about the current material. Please ask something related to this video, audio, or text.'
+    end
+  end
+
+  def safety_identifier(material)
+    raw = material['telegram_user_id'] || material[:telegram_user_id] || 'unknown'
+    Digest::SHA256.hexdigest("telegram:#{raw}")
+  end
+
+  def safe_filename(value)
+    normalized = value.to_s.gsub(/[^0-9A-Za-z._-]+/, '-').gsub(/\A-+|-+\z/, '')
+    normalized.empty? ? 'audio' : normalized[0, 80]
+  end
+
+  def present?(value)
+    !value.nil? && !value.to_s.strip.empty?
+  end
+
+  def present_or_default(value, default)
+    value.to_s.strip.empty? ? default : value.to_s.strip
+  end
+end
