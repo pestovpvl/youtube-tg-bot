@@ -38,6 +38,9 @@ class YouTubeTranscriptExtractor
   rescue Errno::ENOENT => e
     warn "yt-dlp transcript extraction unavailable: #{e.message}"
     nil
+  rescue => e
+    warn "yt-dlp transcript extraction failed unexpectedly: #{e.class}: #{e.message}"
+    nil
   ensure
     cleanup_dir(dir)
   end

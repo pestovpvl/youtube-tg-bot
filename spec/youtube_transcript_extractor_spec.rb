@@ -7,6 +7,12 @@ RSpec.describe YouTubeTranscriptExtractor do
 
       expect(described_class.new.extract('https://youtu.be/example')).to be_nil
     end
+
+    it 'returns nil for unexpected extraction failures' do
+      allow(Open3).to receive(:capture3).and_raise(StandardError, 'boom')
+
+      expect(described_class.new.extract('https://youtu.be/example')).to be_nil
+    end
   end
 
   describe '#parse_vtt' do
