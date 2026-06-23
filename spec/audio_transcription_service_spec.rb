@@ -34,7 +34,7 @@ RSpec.describe AudioTranscriptionService do
     end
 
     it 'includes model, prompt, and file bytes' do
-      File.binwrite(audio_path, 'MP3DATA')
+      File.binwrite(audio_path, "MP3DATA\xFF".b)
 
       body = service.send(
         :multipart_body,
@@ -43,12 +43,13 @@ RSpec.describe AudioTranscriptionService do
         file_path: audio_path
       )
 
+      expect(body.encoding).to eq(Encoding::BINARY)
       expect(body).to include('name="model"')
       expect(body).to include('gpt-4o-transcribe')
       expect(body).to include('name="prompt"')
       expect(body).to include('context')
       expect(body).to include('filename="part.mp3"')
-      expect(body).to include('MP3DATA')
+      expect(body).to include("MP3DATA\xFF".b)
     end
   end
 

@@ -148,17 +148,17 @@ class AudioTranscriptionService
   end
 
   def multipart_body(boundary, fields:, file_path:)
-    body = +''
+    body = String.new(encoding: Encoding::BINARY)
     fields.each do |name, value|
-      body << "--#{boundary}\r\n"
-      body << "Content-Disposition: form-data; name=\"#{name}\"\r\n\r\n"
-      body << "#{value}\r\n"
+      body << "--#{boundary}\r\n".b
+      body << "Content-Disposition: form-data; name=\"#{name}\"\r\n\r\n".b
+      body << "#{value}\r\n".b
     end
-    body << "--#{boundary}\r\n"
-    body << "Content-Disposition: form-data; name=\"file\"; filename=\"#{File.basename(file_path)}\"\r\n"
-    body << "Content-Type: audio/mpeg\r\n\r\n"
+    body << "--#{boundary}\r\n".b
+    body << "Content-Disposition: form-data; name=\"file\"; filename=\"#{File.basename(file_path)}\"\r\n".b
+    body << "Content-Type: audio/mpeg\r\n\r\n".b
     body << File.binread(file_path)
-    body << "\r\n--#{boundary}--\r\n"
+    body << "\r\n--#{boundary}--\r\n".b
     body
   end
 

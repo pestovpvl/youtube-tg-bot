@@ -55,6 +55,26 @@ RSpec.describe AIThinkingService do
       expect(request_body['messages'].last['content']).to include('Main idea')
     end
 
+    it 'uses the default context limit when AI_MAX_CONTEXT_CHARS is invalid' do
+      original = ENV['AI_MAX_CONTEXT_CHARS']
+      ENV['AI_MAX_CONTEXT_CHARS'] = 'abc'
+      material_with_long_text = material.merge('cleaned_text' => 'x' * 2_000)
+
+      stub_request(:post, 'https://api.openai.com/v1/chat/completions')
+        .to_return(
+          status: 200,
+          headers: { 'Content-Type' => 'application/json' },
+          body: { choices: [{ message: { content: 'Summary text' } }] }.to_json
+        )
+
+      service.summarize(material_with_long_text, lang: 'en')
+
+      request_body = last_request_body
+      expect(request_body['messages'].last['content']).to include('x' * 1_000)
+    ensure
+      ENV['AI_MAX_CONTEXT_CHARS'] = original
+    end
+
     it 'raises a concise error when OpenAI returns an error' do
       stub_request(:post, 'https://api.openai.com/v1/chat/completions')
         .to_return(status: 500, body: 'server error')

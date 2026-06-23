@@ -8,7 +8,8 @@ class AIThinkingService
   DEFAULT_TEXT_MODEL = 'gpt-4o-mini'
   DEFAULT_TTS_MODEL = 'gpt-4o-mini-tts'
   DEFAULT_TTS_VOICE = 'alloy'
-  MAX_CONTEXT_CHARS = (ENV['AI_MAX_CONTEXT_CHARS'] || 18_000).to_i
+  DEFAULT_MAX_CONTEXT_CHARS = 18_000
+  MIN_CONTEXT_CHARS = 1_000
 
   def initialize(api_key: ENV['OPENAI_API_KEY'], text_model: ENV['OPENAI_TEXT_MODEL'], tts_model: ENV['OPENAI_TTS_MODEL'], tts_voice: ENV['OPENAI_TTS_VOICE'])
     @api_key = api_key.to_s.strip
@@ -157,7 +158,7 @@ class AIThinkingService
     end
 
     context = parts.join("\n\n")
-    context.empty? ? '[No text content is available for this material.]' : context[0, MAX_CONTEXT_CHARS]
+    context.empty? ? '[No text content is available for this material.]' : context[0, max_context_chars]
   end
 
   def summary_labels(lang)
@@ -208,5 +209,11 @@ class AIThinkingService
 
   def present_or_default(value, default)
     value.to_s.strip.empty? ? default : value.to_s.strip
+  end
+
+  def max_context_chars
+    raw = ENV['AI_MAX_CONTEXT_CHARS'].to_s.strip
+    value = raw.match?(/\A\d+\z/) ? raw.to_i : DEFAULT_MAX_CONTEXT_CHARS
+    [value, MIN_CONTEXT_CHARS].max
   end
 end
