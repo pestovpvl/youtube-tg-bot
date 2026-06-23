@@ -207,15 +207,9 @@ def telegram_media_field(file, field)
   return nil unless file.respond_to?(:[])
 
   value = file[field.to_s]
-  return value if value
-
-  file[field]
+  value || file[field]
 rescue
-  begin
-    file[field]
-  rescue
-    nil
-  end
+  nil
 end
 
 def cleanup_downloaded_media(path)
