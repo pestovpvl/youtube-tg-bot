@@ -220,15 +220,18 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         end
 
         lang = material['language'] || lang
-        bot.api.answer_callback_query(callback_query_id: message.id, text: t_lang(lang, :ai_processing), show_alert: false)
 
         if action == 'ask'
+          bot.api.answer_callback_query(callback_query_id: message.id, text: t_lang(lang, :ask_prompt), show_alert: false)
           TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :ask_prompt), sleep_on_retry: false)
           next
         elsif action == 'save'
+          bot.api.answer_callback_query(callback_query_id: message.id, text: t_lang(lang, :material_saved), show_alert: false)
           TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :material_saved), sleep_on_retry: false)
           next
         end
+
+        bot.api.answer_callback_query(callback_query_id: message.id, text: t_lang(lang, :ai_processing), show_alert: false)
 
         unless ai_service.configured?
           TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :ai_not_configured), sleep_on_retry: false)
