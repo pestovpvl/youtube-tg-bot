@@ -232,6 +232,20 @@ rescue => e
   warn "Failed to cleanup Telegram media #{path}: #{e.class}: #{e.message}"
 end
 
+def delete_webhook_for_polling(bot)
+  bot.api.delete_webhook(drop_pending_updates: false)
+rescue => e
+  warn "Failed to delete Telegram webhook before polling: #{e.class}: #{e.message}"
+end
+
+def log_incoming_message(message)
+  return unless ENV['LOG_INCOMING_MESSAGES'].to_s == '1'
+
+  text = message.respond_to?(:text) ? message.text.to_s[0, 120] : ''
+  media_type = telegram_media(message)&.fetch(:source_type, nil)
+  warn "Incoming message chat=#{message.chat&.id} from=#{message.from&.id} media=#{media_type || 'none'} text=#{text.inspect}"
+end
+
 Telegram::Bot.configure do |config|
   config.connection_timeout = TELEGRAM_CONNECTION_TIMEOUT
   config.connection_open_timeout = TELEGRAM_CONNECTION_OPEN_TIMEOUT
@@ -241,6 +255,8 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
   # determine bot username for sharing link
   me = bot.api.get_me
   bot_username = me.username
+  delete_webhook_for_polling(bot)
+  warn "Bot poller started as @#{bot_username}"
   bot.listen do |message|
     if message.is_a?(Telegram::Bot::Types::CallbackQuery)
       data = message.data.to_s
@@ -370,6 +386,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
     end
 
     next unless message.is_a?(Telegram::Bot::Types::Message)
+    log_incoming_message(message)
     lang = message_lang(message, content_repo)
     media = telegram_media(message)
 

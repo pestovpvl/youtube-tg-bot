@@ -41,6 +41,8 @@ A simple Telegram bot that takes a YouTube video or playlist link and returns MP
 
 TELEGRAM_TOKEN – your Telegram bot token (required).
 
+LOG_INCOMING_MESSAGES – set to `1` to log incoming Telegram message chat/user IDs and message type for polling diagnostics (default: `0`).
+
 MAX_PLAYLIST_ITEMS – limit playlist items to avoid spamming (default: 50). If you previously relied on the old 1000 default, set this explicitly in your environment.
 
 TG_PROXY – optional proxy string (e.g., socks5).
