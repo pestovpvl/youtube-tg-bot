@@ -263,6 +263,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
 
               title = material_title(material)
               audio_path = ai_service.speech_to_file(source_text, lang: lang, title: title)
+              prepared_files = []
               begin
                 prepared_files = FileWorker.new(audio_path, bot, chat_id, message.message).process
                 messenger = Messenger.new
@@ -270,7 +271,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
                   messenger.send_audio(bot.api, chat_id, prepared_file, message.message)
                 end
               ensure
-                FileUtils.rm_f(audio_path)
+                FileUtils.rm_f(([audio_path] + prepared_files).compact)
               end
               content_repo.create_output(material_id: material_id, output_type: 'audio', metadata: { title: title })
               TelegramUtils.send_message_with_retry(

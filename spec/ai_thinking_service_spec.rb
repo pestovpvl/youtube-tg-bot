@@ -30,6 +30,38 @@ RSpec.describe AIThinkingService do
     end
   end
 
+  describe '#connection' do
+    it 'uses default timeouts when timeout env vars are invalid' do
+      original_timeout = ENV['OPENAI_TIMEOUT']
+      original_open_timeout = ENV['OPENAI_OPEN_TIMEOUT']
+      ENV['OPENAI_TIMEOUT'] = ''
+      ENV['OPENAI_OPEN_TIMEOUT'] = 'abc'
+
+      connection = service.send(:connection)
+
+      expect(connection.options.timeout).to eq(120)
+      expect(connection.options.open_timeout).to eq(20)
+    ensure
+      ENV['OPENAI_TIMEOUT'] = original_timeout
+      ENV['OPENAI_OPEN_TIMEOUT'] = original_open_timeout
+    end
+
+    it 'clamps configured timeouts to at least one second' do
+      original_timeout = ENV['OPENAI_TIMEOUT']
+      original_open_timeout = ENV['OPENAI_OPEN_TIMEOUT']
+      ENV['OPENAI_TIMEOUT'] = '0'
+      ENV['OPENAI_OPEN_TIMEOUT'] = '0'
+
+      connection = service.send(:connection)
+
+      expect(connection.options.timeout).to eq(1)
+      expect(connection.options.open_timeout).to eq(1)
+    ensure
+      ENV['OPENAI_TIMEOUT'] = original_timeout
+      ENV['OPENAI_OPEN_TIMEOUT'] = original_open_timeout
+    end
+  end
+
   describe '#summarize' do
     it 'sends material context and returns the model response' do
       stub = stub_request(:post, 'https://api.openai.com/v1/chat/completions')

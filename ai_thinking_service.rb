@@ -129,8 +129,8 @@ class AIThinkingService
   def connection
     @connection ||= Faraday.new(url: 'https://api.openai.com') do |faraday|
       faraday.request :authorization, 'Bearer', @api_key
-      faraday.options.timeout = (ENV['OPENAI_TIMEOUT'] || 120).to_i
-      faraday.options.open_timeout = (ENV['OPENAI_OPEN_TIMEOUT'] || 20).to_i
+      faraday.options.timeout = env_integer('OPENAI_TIMEOUT', 120, min: 1)
+      faraday.options.open_timeout = env_integer('OPENAI_OPEN_TIMEOUT', 20, min: 1)
     end
   end
 
@@ -215,5 +215,11 @@ class AIThinkingService
     raw = ENV['AI_MAX_CONTEXT_CHARS'].to_s.strip
     value = raw.match?(/\A\d+\z/) ? raw.to_i : DEFAULT_MAX_CONTEXT_CHARS
     [value, MIN_CONTEXT_CHARS].max
+  end
+
+  def env_integer(name, default, min:)
+    raw = ENV[name].to_s.strip
+    value = raw.match?(/\A\d+\z/) ? raw.to_i : default
+    [value, min].max
   end
 end
