@@ -13,7 +13,7 @@ A simple Telegram bot that takes a YouTube video or playlist link and returns MP
 - Sends MP3 files directly via Telegram.
 - Cleans up temporary files after sending.
 - Multi-language responses (English and Russian, auto-detected from Telegram `language_code`).
-- Stores text/link materials and offers AI actions: text-to-speech audio, summary, thinking card, and allowlisted `/ask` questions about the last material.
+- Stores text/link/uploaded media materials and offers AI actions: text-to-speech audio, summary, thinking card, and allowlisted `/ask` questions about the last material.
 
 ## Requirements
 - Ruby 3.x
@@ -40,6 +40,8 @@ A simple Telegram bot that takes a YouTube video or playlist link and returns MP
 ## Environment Variables
 
 TELEGRAM_TOKEN – your Telegram bot token (required).
+
+LOG_INCOMING_MESSAGES – set to `1` to log incoming Telegram message chat/user IDs and message type for polling diagnostics (default: `0`).
 
 MAX_PLAYLIST_ITEMS – limit playlist items to avoid spamming (default: 50). If you previously relied on the old 1000 default, set this explicitly in your environment.
 
@@ -69,6 +71,10 @@ OPENAI_TTS_VOICE – OpenAI text-to-speech voice (default: `alloy`).
 
 ALLOWED_AI_USER_IDS – comma-separated Telegram user IDs allowed to use all AI/content features: text materials, AI buttons, `/ask`, and `/question`.
 
+TELEGRAM_FILE_DOWNLOAD_TIMEOUT – Telegram file download read timeout in seconds for uploaded voice/audio/video/document materials (default: `120`).
+
+TELEGRAM_FILE_DOWNLOAD_OPEN_TIMEOUT – Telegram file download connection open timeout in seconds for uploaded media (default: `20`).
+
 AI_MAX_CONTEXT_CHARS – max material context sent to the text model (default: `18000`).
 
 YTDLP_TRANSCRIPT_LANGS – subtitle languages to try for YouTube transcripts before summary/thinking actions (default: `ru,en.*`).
@@ -87,6 +93,7 @@ The bot now stores processed materials in SQLite:
 - YouTube links are saved after a request is accepted.
 - For YouTube links, the bot tries to extract manual or auto subtitles with `yt-dlp` and saves them as the material transcript.
 - If subtitles are not available and `OPENAI_API_KEY` is configured, the bot falls back to OpenAI transcription: it compresses audio to MP3, removes silence, splits it into parts, transcribes each part, and stores the combined transcript.
+- Uploaded Telegram voice, audio, video, and audio/video document messages from allowlisted users are downloaded, transcribed with OpenAI, saved as materials, and then get the same AI action buttons.
 - Plain text and forwarded text are saved as materials.
 - User language can be set with `/language en` or `/language ru`.
 
@@ -122,6 +129,7 @@ Content materials are stored separately in the same SQLite database when content
 - Click `Summary` for a text material.
 - Click `Thinking card` for a text material.
 - Click `Make audio` for a text material and confirm an MP3 is returned.
+- Send a Telegram video file as an allowed user and confirm the bot transcribes it and returns AI buttons.
 - Send `/ask Why is this important?` from an allowed Telegram user after a material was saved.
 - Send `/ask ...` from a non-allowed user and confirm the bot refuses.
 - Send a YouTube link and confirm the existing MP3 conversion still works and the AI buttons appear after completion.
