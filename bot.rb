@@ -136,12 +136,6 @@ def material_markup(material_id, lang)
         text: t_lang(lang, :ask_button),
         callback_data: "content:ask:#{material_id}"
       )
-    ],
-    [
-      Telegram::Bot::Types::InlineKeyboardButton.new(
-        text: t_lang(lang, :save_button),
-        callback_data: "content:save:#{material_id}"
-      )
     ]
   ]
   Telegram::Bot::Types::InlineKeyboardMarkup.new(inline_keyboard: kb)
@@ -309,10 +303,6 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         if action == 'ask'
           bot.api.answer_callback_query(callback_query_id: message.id, text: t_lang(lang, :ask_prompt), show_alert: false)
           TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :ask_prompt), sleep_on_retry: false)
-          next
-        elsif action == 'save'
-          bot.api.answer_callback_query(callback_query_id: message.id, text: t_lang(lang, :material_saved), show_alert: false)
-          TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :material_saved), sleep_on_retry: false)
           next
         end
 

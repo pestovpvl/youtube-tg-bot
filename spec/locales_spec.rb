@@ -109,7 +109,7 @@ RSpec.describe 'locales' do
         :language_usage, :material_saved, :no_material, :ai_not_configured,
         :content_storage_unavailable, :ai_processing, :ai_busy, :ai_failed,
         :unsupported_media, :ask_usage, :ask_not_allowed, :ask_unrelated, :make_audio_button,
-        :summary_button, :thinking_card_button, :ask_button, :save_button,
+        :summary_button, :thinking_card_button, :ask_button,
         :ask_prompt, :audio_done
       ]
       

@@ -45,7 +45,6 @@ LOCALES = {
     summary_button: "📝 Summary",
     thinking_card_button: "🧠 Thinking card",
     ask_button: "❓ Ask a question",
-    save_button: "💾 Save",
     ask_prompt: "Send /ask followed by your question about this material.",
     audio_done: ->(title, minutes) { "🎧 Done: #{title}\nLength: approximately #{minutes} min\nMode: cleaned audio" }
   },
@@ -93,7 +92,6 @@ LOCALES = {
     summary_button: "📝 Саммари",
     thinking_card_button: "🧠 Карточка мышления",
     ask_button: "❓ Задать вопрос",
-    save_button: "💾 Сохранить",
     ask_prompt: "Отправь /ask и свой вопрос по этому материалу.",
     audio_done: ->(title, minutes) { "🎧 Готово: #{title}\nДлина: примерно #{minutes} мин\nРежим: очищенное аудио" }
   }
