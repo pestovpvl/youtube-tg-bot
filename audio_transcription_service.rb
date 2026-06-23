@@ -43,7 +43,7 @@ class AudioTranscriptionService
       transcribe_part(part, prompt: prompt, part_index: index + 1, total_parts: parts.size)
     end.join("\n\n").strip
   ensure
-    FileUtils.remove_entry(dir) if dir && File.exist?(dir)
+    cleanup_dir(dir)
   end
 
   private
@@ -189,5 +189,13 @@ class AudioTranscriptionService
 
   def present_or_default(value, default)
     value.to_s.strip.empty? ? default : value.to_s.strip
+  end
+
+  def cleanup_dir(dir)
+    return unless dir && File.exist?(dir)
+
+    FileUtils.remove_entry(dir)
+  rescue => e
+    warn "Failed to remove transcription directory #{dir}: #{e.class}: #{e.message}"
   end
 end

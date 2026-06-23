@@ -62,4 +62,13 @@ RSpec.describe AudioTranscriptionService do
       expect(result).to be(false)
     end
   end
+
+  describe '#cleanup_dir' do
+    it 'does not raise when cleanup fails' do
+      allow(File).to receive(:exist?).with('/tmp/transcription').and_return(true)
+      allow(FileUtils).to receive(:remove_entry).with('/tmp/transcription').and_raise(StandardError, 'busy')
+
+      expect { service.send(:cleanup_dir, '/tmp/transcription') }.not_to raise_error
+    end
+  end
 end
