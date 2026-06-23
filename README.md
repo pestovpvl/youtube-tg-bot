@@ -91,7 +91,7 @@ The bot now stores processed materials in SQLite:
 - YouTube links are saved after a request is accepted.
 - For YouTube links, the bot tries to extract manual or auto subtitles with `yt-dlp` and saves them as the material transcript.
 - If subtitles are not available and `OPENAI_API_KEY` is configured, the bot falls back to OpenAI transcription: it compresses audio to MP3, removes silence, splits it into parts, transcribes each part, and stores the combined transcript.
-- Uploaded Telegram voice, audio, video, and document messages from allowlisted users are downloaded, transcribed with OpenAI, saved as materials, and then get the same AI action buttons.
+- Uploaded Telegram voice, audio, video, and audio/video document messages from allowlisted users are downloaded, transcribed with OpenAI, saved as materials, and then get the same AI action buttons.
 - Plain text and forwarded text are saved as materials.
 - User language can be set with `/language en` or `/language ru`.
 

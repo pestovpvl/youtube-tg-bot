@@ -32,6 +32,24 @@ RSpec.describe TelegramFileDownloader do
       .to raise_error(/Telegram file download failed: 404/)
   end
 
+  it 'does not mask errors raised before a download directory is created' do
+    allow(api).to receive(:get_file).with(file_id: 'file-1').and_return(double('file', file_path: nil))
+
+    expect { downloader.download(file_id: 'file-1', title: 'video') }
+      .to raise_error(/Telegram file path is missing/)
+  end
+
+  it 'falls back when the title basename is reserved' do
+    allow(api).to receive(:get_file).with(file_id: 'file-1').and_return(file)
+    allow(SecureRandom).to receive(:hex).and_return('abc123')
+    stub_request(:get, 'https://api.telegram.org/file/bottoken/videos/source.mp4')
+      .to_return(status: 200, body: 'video')
+
+    path = downloader.download(file_id: 'file-1', title: '.')
+
+    expect(path).to eq(File.join('downloads', 'telegram_media', 'abc123', 'telegram-file.mp4'))
+  end
+
   it 'uses numeric download timeout environment values' do
     original_timeout = ENV['TELEGRAM_FILE_DOWNLOAD_TIMEOUT']
     original_open_timeout = ENV['TELEGRAM_FILE_DOWNLOAD_OPEN_TIMEOUT']

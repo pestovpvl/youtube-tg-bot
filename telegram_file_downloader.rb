@@ -12,6 +12,7 @@ class TelegramFileDownloader
   end
 
   def download(file_id:, title: nil)
+    dir = nil
     file = @bot.api.get_file(file_id: file_id)
     file_path = telegram_file_path(file)
     raise 'Telegram file path is missing' if file_path.to_s.strip.empty?
@@ -65,7 +66,9 @@ class TelegramFileDownloader
   def safe_basename(value)
     basename = File.basename(value.to_s, File.extname(value.to_s))
     normalized = basename.gsub(/[^0-9A-Za-z._-]+/, '-').gsub(/\A-+|-+\z/, '')
-    normalized.empty? ? 'telegram-file' : normalized[0, 80]
+    return 'telegram-file' if normalized.empty? || %w[. ..].include?(normalized)
+
+    normalized[0, 80]
   end
 
   def safe_extension(file_path)

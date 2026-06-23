@@ -173,20 +173,49 @@ def telegram_media(message)
     return {
       file_id: file.file_id,
       source_type: source_type,
-      title: telegram_media_title(file, source_type)
+      title: telegram_media_title(file, source_type),
+      mime_type: telegram_media_field(file, :mime_type),
+      file_name: telegram_media_field(file, :file_name)
     }
   end
 
   nil
 end
 
+def supported_telegram_media?(media)
+  return false unless media
+  return true unless media[:source_type] == 'document'
+
+  mime_type = media[:mime_type].to_s.downcase
+  return true if mime_type.start_with?('audio/', 'video/')
+
+  ext = File.extname(media[:file_name].to_s).downcase
+  %w[.aac .aiff .flac .m4a .m4v .mkv .mov .mp3 .mp4 .mpeg .mpga .ogg .opus .wav .webm].include?(ext)
+end
+
 def telegram_media_title(file, source_type)
   [
-    file.respond_to?(:file_name) && file.file_name,
-    file.respond_to?(:title) && file.title,
-    file.respond_to?(:mime_type) && file.mime_type,
+    telegram_media_field(file, :file_name),
+    telegram_media_field(file, :title),
+    telegram_media_field(file, :mime_type),
     source_type
   ].find { |value| value && !value.to_s.strip.empty? }.to_s
+end
+
+def telegram_media_field(file, field)
+  return file.public_send(field) if file.respond_to?(field)
+  return nil unless file.respond_to?(:[])
+
+  value = file[field.to_s]
+  return value if value
+
+  file[field]
+rescue
+  begin
+    file[field]
+  rescue
+    nil
+  end
 end
 
 def cleanup_downloaded_media(path)
@@ -357,6 +386,11 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
 
       unless audio_transcription_service.configured?
         TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :ai_not_configured), sleep_on_retry: false)
+        next
+      end
+
+      unless supported_telegram_media?(media)
+        TelegramUtils.send_message_with_retry(bot.api, message.chat.id, t_lang(lang, :unsupported_media), sleep_on_retry: false)
         next
       end
 
