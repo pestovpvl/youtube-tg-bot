@@ -14,6 +14,7 @@ require_relative 'content_repository'
 require_relative 'ai_thinking_service'
 require_relative 'youtube_transcript_extractor'
 require_relative 'audio_transcription_service'
+require_relative 'youtube_content_service'
 require_relative 'telegram_file_downloader'
 
 class NullDownloadsRepository
@@ -79,6 +80,15 @@ content_repo =
 ai_service = AIThinkingService.new
 transcript_extractor = YouTubeTranscriptExtractor.new
 audio_transcription_service = AudioTranscriptionService.new
+youtube_content_service =
+  if content_repo
+    YouTubeContentService.new(
+      content_repo: content_repo,
+      transcript_extractor: transcript_extractor,
+      audio_transcription_service: audio_transcription_service,
+      downloader_factory: -> { YouTubeDownloader.new(nil, nil) }
+    )
+  end
 
 def allowed_ai_user?(user_id)
   allowed_ids = ENV.fetch('ALLOWED_AI_USER_IDS', '')
@@ -103,24 +113,8 @@ def material_text(material)
   ].find { |value| value && !value.to_s.strip.empty? }.to_s
 end
 
-def material_title(material)
-  title = material && material['title'].to_s.strip
-  title.empty? ? "material-#{material && material['id']}" : title
-end
-
-def estimate_minutes(text)
-  words = text.to_s.split(/\s+/).reject(&:empty?).size
-  [[(words / 150.0).ceil, 1].max, 999].min
-end
-
 def material_markup(material_id, lang)
   kb = [
-    [
-      Telegram::Bot::Types::InlineKeyboardButton.new(
-        text: t_lang(lang, :make_audio_button),
-        callback_data: "content:audio:#{material_id}"
-      )
-    ],
     [
       Telegram::Bot::Types::InlineKeyboardButton.new(
         text: t_lang(lang, :summary_button),
@@ -330,6 +324,36 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
 
         Thread.new do
           begin
+            output_type = action == 'summary' ? 'summary' : 'thinking_card'
+            cached_output = content_repo.latest_output(material_id: material_id, output_type: output_type)
+            if cached_output && !cached_output['content_text'].to_s.strip.empty?
+              TelegramUtils.send_message_with_retry(bot.api, chat_id, cached_output['content_text'], sleep_on_retry: false)
+              next
+            end
+
+            if material_text(material).empty? && material['source_type'] == 'link'
+              progress = lambda do |stage, details|
+                key =
+                  case stage
+                  when :checking_subtitles then :checking_subtitles
+                  when :preparing_audio then :preparing_transcription_audio
+                  when :transcribing_part then :transcribing_part
+                  end
+                next unless key
+
+                args = stage == :transcribing_part ? [details[:index], details[:total]] : []
+                TelegramUtils.send_message_with_retry(
+                  bot.api,
+                  chat_id,
+                  t_lang(lang, key, *args),
+                  sleep_on_retry: false
+                )
+              end
+              transcript = youtube_content_service.prepare_transcript(material, progress: progress)
+              material = material.merge('transcript' => transcript)
+              TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :analyzing_transcript), sleep_on_retry: false)
+            end
+
             case action
             when 'summary'
               text = ai_service.summarize(material, lang: lang, outputs: recent_outputs(content_repo, material_id))
@@ -339,33 +363,11 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
               text = ai_service.thinking_card(material, lang: lang, outputs: recent_outputs(content_repo, material_id))
               content_repo.create_output(material_id: material_id, output_type: 'thinking_card', content_text: text)
               TelegramUtils.send_message_with_retry(bot.api, chat_id, text, sleep_on_retry: false)
-            when 'audio'
-              source_text = material_text(material)
-              if source_text.empty?
-                TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :no_material), sleep_on_retry: false)
-                next
-              end
-
-              title = material_title(material)
-              audio_path = ai_service.speech_to_file(source_text, lang: lang, title: title)
-              prepared_files = []
-              begin
-                prepared_files = FileWorker.new(audio_path, bot, chat_id, message.message).process
-                messenger = Messenger.new
-                prepared_files.each do |prepared_file|
-                  messenger.send_audio(bot.api, chat_id, prepared_file, message.message)
-                end
-              ensure
-                FileUtils.rm_f(([audio_path] + prepared_files).compact)
-              end
-              content_repo.create_output(material_id: material_id, output_type: 'audio', metadata: { title: title })
-              TelegramUtils.send_message_with_retry(
-                bot.api,
-                chat_id,
-                t_lang(lang, :audio_done, title, estimate_minutes(source_text)),
-                sleep_on_retry: false
-              )
             end
+          rescue YouTubeContentService::AlreadyProcessing
+            TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :transcription_in_progress), sleep_on_retry: false)
+          rescue YouTubeContentService::UnsupportedSource
+            TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :no_material), sleep_on_retry: false)
           rescue => e
             warn "Content action failed: #{e.class}: #{e.message}"
             TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :ai_failed), sleep_on_retry: false)
@@ -635,7 +637,6 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           had_download_failure = false
 
           begin
-            transcript_parts = []
             urls.each_with_index do |u, idx|
               break if canceled.call
               if urls.size > 1 && (idx.zero? || (idx + 1) % PROGRESS_EVERY == 0 || (idx + 1) == urls.size)
@@ -647,38 +648,10 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
                 )
               end
 
-              if material_id
-                transcript = transcript_extractor.extract(u)
-                transcript_parts << transcript if transcript && !transcript.empty?
-                content_repo&.update_material_text(material_id: material_id, transcript: transcript_parts.join("\n\n")) unless transcript_parts.empty?
-              end
-
               files = downloader.download_mp3(u)
               if files.nil?
                 had_download_failure = true
                 next
-              end
-
-              if material_id && transcript.to_s.strip.empty? && audio_transcription_service.configured?
-                begin
-                  if reserve_ai_job(ai_jobs, chat_id, user_id)
-                    begin
-                      audio_transcript = files.map do |file|
-                        audio_transcription_service.transcribe_file(file, prompt: u)
-                      end.reject(&:empty?).join("\n\n")
-                      unless audio_transcript.empty?
-                        transcript_parts << audio_transcript
-                        content_repo&.update_material_text(material_id: material_id, transcript: transcript_parts.join("\n\n"))
-                      end
-                    ensure
-                      ai_jobs.finish(chat_id)
-                    end
-                  else
-                    warn "Skipping audio transcription for #{u}: AI concurrency limit reached"
-                  end
-                rescue => e
-                  warn "Audio transcription failed for #{u}: #{e.class}: #{e.message}"
-                end
               end
 
               files.each do |f|

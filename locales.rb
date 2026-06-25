@@ -37,17 +37,20 @@ LOCALES = {
     ai_processing: "Thinking…",
     ai_busy: ->(limit) { "AI features are busy. Please try again later (max #{limit} AI jobs at once)." },
     ai_failed: "AI request failed. Please try again later.",
+    checking_subtitles: "Checking whether YouTube subtitles are available…",
+    preparing_transcription_audio: "Subtitles were not found. Preparing audio for transcription…",
+    transcribing_part: ->(index, total) { "Transcribing audio part #{index}/#{total}…" },
+    analyzing_transcript: "Transcription is ready. Analyzing the complete text…",
+    transcription_in_progress: "This video is already being transcribed. Please wait.",
     unsupported_media: "This upload is not supported. Send voice, audio, video, or an audio/video document.",
     ask_usage: "Use /ask your question about the last material.",
     ask_not_allowed: "This mode is currently available only to allowed users.",
     ask_unrelated: "This mode only answers questions about the current material. Please ask something related to this video, audio, or text.",
-    make_audio_button: "🎧 Make audio",
     summary_button: "📝 Summary",
     thinking_card_button: "🧠 Thinking card",
     ask_button: "❓ Ask a question",
     save_button: "💾 Save",
-    ask_prompt: "Send /ask followed by your question about this material.",
-    audio_done: ->(title, minutes) { "🎧 Done: #{title}\nLength: approximately #{minutes} min\nMode: cleaned audio" }
+    ask_prompt: "Send /ask followed by your question about this material."
   },
   'ru' => {
     start:         "Пришли ссылку на видео или плейлист YouTube, я верну MP3.",
@@ -85,17 +88,20 @@ LOCALES = {
     ai_processing: "Думаю…",
     ai_busy: ->(limit) { "AI-функции сейчас заняты. Попробуй позже (одновременно максимум #{limit} AI-задач)." },
     ai_failed: "Не удалось выполнить AI-запрос. Попробуй позже.",
+    checking_subtitles: "Проверяю наличие субтитров YouTube…",
+    preparing_transcription_audio: "Субтитры не найдены. Подготавливаю аудио для транскрибации…",
+    transcribing_part: ->(index, total) { "Транскрибирую часть аудио #{index}/#{total}…" },
+    analyzing_transcript: "Транскрипция готова. Анализирую весь текст…",
+    transcription_in_progress: "Это видео уже транскрибируется. Подожди завершения.",
     unsupported_media: "Этот файл не поддерживается. Отправь voice, audio, video или документ с аудио/видео.",
     ask_usage: "Используй /ask и вопрос по последнему материалу.",
     ask_not_allowed: "Этот режим пока доступен только разрешенным пользователям.",
     ask_unrelated: "Этот режим отвечает только по текущему материалу. Задай вопрос, связанный с этим видео, аудио или текстом.",
-    make_audio_button: "🎧 Сделать аудио",
     summary_button: "📝 Саммари",
     thinking_card_button: "🧠 Карточка мышления",
     ask_button: "❓ Задать вопрос",
     save_button: "💾 Сохранить",
-    ask_prompt: "Отправь /ask и свой вопрос по этому материалу.",
-    audio_done: ->(title, minutes) { "🎧 Готово: #{title}\nДлина: примерно #{minutes} мин\nРежим: очищенное аудио" }
+    ask_prompt: "Отправь /ask и свой вопрос по этому материалу."
   }
 }
 

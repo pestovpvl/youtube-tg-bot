@@ -30,6 +30,31 @@ class YouTubeDownloader
   end
 
   def download_mp3(url)
+    download_audio(url, notify: true)
+  end
+
+  def download_audio_for_transcription(url)
+    files = download_audio(url, notify: false)
+    raise 'yt-dlp did not produce an audio file for transcription' if files.nil? || files.empty?
+
+    files
+  end
+
+  def playlist_truncated?
+    @playlist_truncated
+  end
+
+  def playlist_total
+    @playlist_total
+  end
+
+  def playlist_raw_total
+    @playlist_raw_total
+  end
+
+  private
+
+  def download_audio(url, notify:)
     dir = tmp_dir
     template = File.join(dir, '%(title)s.%(ext)s')
     base_args = common_flags + ['-o', template, '--no-playlist']
@@ -61,26 +86,14 @@ class YouTubeDownloader
 
       unless status.success?
         warn "yt-dlp failed: #{err}"
-        @bot.api.send_message(chat_id: @chat_id, text: failure_message(err))
+        @bot.api.send_message(chat_id: @chat_id, text: failure_message(err)) if notify && @bot
+        FileUtils.remove_entry(dir) if File.exist?(dir)
+        raise failure_message(err) unless notify
         return
       end
     end
     Dir.glob(File.join(dir, '*.mp3'))
   end
-
-  def playlist_truncated?
-    @playlist_truncated
-  end
-
-  def playlist_total
-    @playlist_total
-  end
-
-  def playlist_raw_total
-    @playlist_raw_total
-  end
-
-  private
 
   def run_cmd(*cmd)
     Open3.capture3(*cmd)

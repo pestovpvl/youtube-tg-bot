@@ -28,7 +28,7 @@ class AudioTranscriptionService
     !@api_key.empty?
   end
 
-  def transcribe_file(path, prompt: nil)
+  def transcribe_file(path, prompt: nil, progress: nil)
     raise 'OPENAI_API_KEY is not configured' unless configured?
     raise "Audio file does not exist: #{path}" unless File.exist?(path)
 
@@ -40,6 +40,7 @@ class AudioTranscriptionService
     @last_part_count = parts.size
 
     parts.each_with_index.map do |part, index|
+      progress&.call(index + 1, parts.size)
       transcribe_part(part, prompt: prompt, part_index: index + 1, total_parts: parts.size)
     end.join("\n\n").strip
   ensure

@@ -89,6 +89,36 @@ class ContentRepository
     false
   end
 
+  def claim_transcription(material_id)
+    timestamp = now
+    @db_mutex.synchronize do
+      execute(
+        <<~SQL,
+          UPDATE materials
+          SET transcription_status = 'processing',
+              transcription_error = NULL,
+              transcription_updated_at = ?
+          WHERE id = ?
+            AND (transcript IS NULL OR TRIM(transcript) = '')
+            AND (transcription_status IS NULL OR transcription_status != 'processing')
+        SQL
+        [timestamp, material_id]
+      )
+      @db.changes == 1
+    end
+  rescue SQLite3::Exception => e
+    warn "ContentRepository#claim_transcription failed: #{e.class}: #{e.message}"
+    false
+  end
+
+  def complete_transcription(material_id, transcript)
+    update_transcription_state(material_id, status: 'completed', transcript: transcript)
+  end
+
+  def fail_transcription(material_id, error)
+    update_transcription_state(material_id, status: 'failed', error: error.to_s[0, 1000])
+  end
+
   def last_material(telegram_user_id:, chat_id:)
     @db_mutex.synchronize do
       @db.get_first_row(
@@ -224,6 +254,36 @@ class ContentRepository
 
     execute('CREATE INDEX IF NOT EXISTS idx_materials_user_chat ON materials(telegram_user_id, chat_id, created_at)')
     execute('CREATE INDEX IF NOT EXISTS idx_material_outputs_material_type ON material_outputs(material_id, output_type, created_at)')
+    ensure_material_column!('transcription_status', 'TEXT')
+    ensure_material_column!('transcription_error', 'TEXT')
+    ensure_material_column!('transcription_updated_at', 'TEXT')
+  end
+
+  def ensure_material_column!(name, type)
+    columns = @db.table_info('materials').map { |column| column['name'] }
+    execute("ALTER TABLE materials ADD COLUMN #{name} #{type}") unless columns.include?(name)
+  end
+
+  def update_transcription_state(material_id, status:, transcript: nil, error: nil)
+    assignments = [
+      'transcription_status = ?',
+      'transcription_error = ?',
+      'transcription_updated_at = ?'
+    ]
+    binds = [status, error, now]
+    unless transcript.nil?
+      assignments << 'transcript = ?'
+      binds << transcript
+    end
+    binds << material_id
+
+    @db_mutex.synchronize do
+      execute("UPDATE materials SET #{assignments.join(', ')} WHERE id = ?", binds)
+    end
+    true
+  rescue SQLite3::Exception => e
+    warn "ContentRepository#update_transcription_state failed: #{e.class}: #{e.message}"
+    false
   end
 
   def normalize_language(language)
