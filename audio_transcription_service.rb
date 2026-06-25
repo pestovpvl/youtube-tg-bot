@@ -30,7 +30,7 @@ class AudioTranscriptionService
 
   def transcribe_file(path, prompt: nil, progress: nil)
     raise 'OPENAI_API_KEY is not configured' unless configured?
-    raise "Audio file does not exist: #{path}" unless File.exist?(path)
+    raise "Audio file does not exist: #{safe_text(path)}" unless File.exist?(path)
 
     dir = File.join('downloads', 'transcriptions', SecureRandom.hex(6))
     FileUtils.mkdir_p(dir)
@@ -173,12 +173,12 @@ class AudioTranscriptionService
   def run_ffmpeg(args, label)
     _out, err, status = Open3.capture3(*args)
     unless status.success?
-      warn "ffmpeg #{label} failed: #{err}"
+      warn "ffmpeg #{safe_text(label)} failed: #{safe_text(err)}"
       return false
     end
     true
   rescue Errno::ENOENT => e
-    warn "ffmpeg #{label} unavailable: #{e.message}"
+    warn "ffmpeg #{safe_text(label)} unavailable: #{safe_text(e.message)}"
     false
   end
 
@@ -197,6 +197,23 @@ class AudioTranscriptionService
 
     FileUtils.remove_entry(dir)
   rescue => e
-    warn "Failed to remove transcription directory #{dir}: #{e.class}: #{e.message}"
+    warn "Failed to remove transcription directory #{safe_text(dir)}: #{e.class}: #{safe_text(e.message)}"
+  end
+
+  def safe_text(value)
+    text = value.to_s
+    return text if text.encoding == Encoding::UTF_8 && text.valid_encoding?
+
+    candidate = text.dup
+    if candidate.encoding == Encoding::ASCII_8BIT || candidate.encoding == Encoding::BINARY
+      candidate.force_encoding(Encoding::UTF_8)
+      return candidate if candidate.valid_encoding?
+
+      return candidate.scrub('?')
+    end
+
+    candidate.encode(Encoding::UTF_8, invalid: :replace, undef: :replace, replace: '?')
+  rescue Encoding::UndefinedConversionError, Encoding::InvalidByteSequenceError
+    text.to_s.dup.force_encoding(Encoding::UTF_8).scrub('?')
   end
 end

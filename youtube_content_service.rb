@@ -59,7 +59,7 @@ class YouTubeContentService
       end
       transcript
     rescue => e
-      @content_repo.fail_transcription(material_id, e.message)
+      @content_repo.fail_transcription(material_id, safe_text(e.message))
       raise
     end
   end
@@ -111,7 +111,24 @@ class YouTubeContentService
 
       FileUtils.remove_entry(dir)
     rescue => e
-      warn "Failed to remove transcription audio directory #{dir}: #{e.class}: #{e.message}"
+      warn "Failed to remove transcription audio directory #{safe_text(dir)}: #{e.class}: #{safe_text(e.message)}"
     end
+  end
+
+  def safe_text(value)
+    text = value.to_s
+    return text if text.encoding == Encoding::UTF_8 && text.valid_encoding?
+
+    candidate = text.dup
+    if candidate.encoding == Encoding::ASCII_8BIT || candidate.encoding == Encoding::BINARY
+      candidate.force_encoding(Encoding::UTF_8)
+      return candidate if candidate.valid_encoding?
+
+      return candidate.scrub('?')
+    end
+
+    candidate.encode(Encoding::UTF_8, invalid: :replace, undef: :replace, replace: '?')
+  rescue Encoding::UndefinedConversionError, Encoding::InvalidByteSequenceError
+    text.to_s.dup.force_encoding(Encoding::UTF_8).scrub('?')
   end
 end
