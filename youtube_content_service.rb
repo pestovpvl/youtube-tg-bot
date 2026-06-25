@@ -44,7 +44,8 @@ class YouTubeContentService
 
       transcripts = source_urls.each_with_index.map do |source_url, index|
         progress&.call(:processing_video, index: index + 1, total: source_urls.size)
-        text = transcript_for(source_url, material, downloader, progress)
+        prompt = source_urls.size > 1 ? source_url : material['title']
+        text = transcript_for(source_url, prompt, downloader, progress)
         source_urls.size > 1 ? "Video #{index + 1}: #{source_url}\n#{text}" : text
       end
       transcript = transcripts.reject(&:empty?).join("\n\n").strip
@@ -63,7 +64,7 @@ class YouTubeContentService
 
   private
 
-  def transcript_for(url, material, downloader, progress)
+  def transcript_for(url, prompt_value, downloader, progress)
     progress&.call(:checking_subtitles, {})
     transcript = @transcript_extractor.extract(url).to_s.strip
     return transcript unless transcript.empty?
@@ -73,7 +74,7 @@ class YouTubeContentService
     progress&.call(:preparing_audio, {})
     files = downloader.download_audio_for_transcription(url)
     begin
-      prompt = material['title'].to_s.strip
+      prompt = prompt_value.to_s.strip
       prompt = url if prompt.empty?
       files.each_with_index.map do |path, index|
         progress&.call(:transcribing_file, index: index + 1, total: files.size)
