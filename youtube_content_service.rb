@@ -1,0 +1,78 @@
+require 'fileutils'
+require 'uri'
+
+class YouTubeContentService
+  class AlreadyProcessing < StandardError; end
+  class UnsupportedSource < StandardError; end
+
+  YOUTUBE_HOSTS = %w[youtube.com www.youtube.com m.youtube.com youtu.be].freeze
+
+  def initialize(content_repo:, transcript_extractor:, audio_transcription_service:, downloader_factory:)
+    @content_repo = content_repo
+    @transcript_extractor = transcript_extractor
+    @audio_transcription_service = audio_transcription_service
+    @downloader_factory = downloader_factory
+  end
+
+  def prepare_transcript(material, progress: nil)
+    existing = material['transcript'].to_s.strip
+    return existing unless existing.empty?
+
+    material_id = material.fetch('id')
+    url = material['source_url'].to_s
+    raise UnsupportedSource, 'Material is not a YouTube link' unless youtube_url?(url)
+    raise AlreadyProcessing, 'Material transcription is already in progress' unless @content_repo.claim_transcription(material_id)
+
+    begin
+      progress&.call(:checking_subtitles, {})
+      transcript = @transcript_extractor.extract(url).to_s.strip
+
+      if transcript.empty?
+        raise 'OPENAI_API_KEY is not configured' unless @audio_transcription_service.configured?
+
+        progress&.call(:preparing_audio, {})
+        files = @downloader_factory.call.download_audio_for_transcription(url)
+        begin
+          transcripts = files.each_with_index.map do |path, index|
+            progress&.call(:transcribing_file, index: index + 1, total: files.size)
+            @audio_transcription_service.transcribe_file(
+              path,
+              prompt: material['title'] || url,
+              progress: ->(part, total) { progress&.call(:transcribing_part, index: part, total: total) }
+            )
+          end
+          transcript = transcripts.reject(&:empty?).join("\n\n").strip
+        ensure
+          cleanup_audio_files(files)
+        end
+      end
+
+      raise 'Transcription produced no text' if transcript.empty?
+
+      @content_repo.complete_transcription(material_id, transcript)
+      transcript
+    rescue => e
+      @content_repo.fail_transcription(material_id, e.message)
+      raise
+    end
+  end
+
+  private
+
+  def youtube_url?(url)
+    uri = URI.parse(url)
+    uri.is_a?(URI::HTTP) && YOUTUBE_HOSTS.include?(uri.host.to_s.downcase)
+  rescue URI::InvalidURIError
+    false
+  end
+
+  def cleanup_audio_files(files)
+    Array(files).map { |path| File.dirname(path) }.uniq.each do |dir|
+      next unless File.exist?(dir)
+
+      FileUtils.remove_entry(dir)
+    rescue => e
+      warn "Failed to remove transcription audio directory #{dir}: #{e.class}: #{e.message}"
+    end
+  end
+end

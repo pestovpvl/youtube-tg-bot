@@ -1,21 +1,15 @@
 require 'digest'
 require 'faraday'
 require 'json'
-require 'securerandom'
-require 'fileutils'
 
 class AIThinkingService
   DEFAULT_TEXT_MODEL = 'gpt-4o-mini'
-  DEFAULT_TTS_MODEL = 'gpt-4o-mini-tts'
-  DEFAULT_TTS_VOICE = 'alloy'
   DEFAULT_MAX_CONTEXT_CHARS = 18_000
   MIN_CONTEXT_CHARS = 1_000
 
-  def initialize(api_key: ENV['OPENAI_API_KEY'], text_model: ENV['OPENAI_TEXT_MODEL'], tts_model: ENV['OPENAI_TTS_MODEL'], tts_voice: ENV['OPENAI_TTS_VOICE'])
+  def initialize(api_key: ENV['OPENAI_API_KEY'], text_model: ENV['OPENAI_TEXT_MODEL'])
     @api_key = api_key.to_s.strip
     @text_model = present_or_default(text_model, DEFAULT_TEXT_MODEL)
-    @tts_model = present_or_default(tts_model, DEFAULT_TTS_MODEL)
-    @tts_voice = present_or_default(tts_voice, DEFAULT_TTS_VOICE)
   end
 
   def configured?
@@ -23,34 +17,22 @@ class AIThinkingService
   end
 
   def summarize(material, lang:, outputs: [])
-    chat_completion(
-      system_prompt(lang),
-      <<~PROMPT,
-        Create a concise summary of the material.
-
-        Required format:
-        #{summary_labels(lang)}
-
-        Material:
-        #{material_context(material, outputs)}
-      PROMPT
-      material
+    analyze_material(
+      material,
+      lang: lang,
+      outputs: outputs,
+      instruction: 'Create a concise summary of the material.',
+      format: summary_labels(lang)
     )
   end
 
   def thinking_card(material, lang:, outputs: [])
-    chat_completion(
-      system_prompt(lang),
-      <<~PROMPT,
-        Create a thinking card for the material.
-
-        Required format:
-        #{thinking_card_labels(lang)}
-
-        Material:
-        #{material_context(material, outputs)}
-      PROMPT
-      material
+    analyze_material(
+      material,
+      lang: lang,
+      outputs: outputs,
+      instruction: 'Create a thinking card for the material.',
+      format: thinking_card_labels(lang)
     )
   end
 
@@ -66,7 +48,7 @@ class AIThinkingService
         #{custom_answer_labels(lang)}
 
         Material:
-        #{material_context(material, outputs)}
+        #{material_context(material, outputs)[0, max_context_chars]}
 
         User question:
         #{question}
@@ -75,32 +57,78 @@ class AIThinkingService
     )
   end
 
-  def speech_to_file(text, lang:, title: nil)
-    raise 'OPENAI_API_KEY is not configured' unless configured?
+  private
 
-    response = connection.post('/v1/audio/speech') do |request|
-      request.headers['Content-Type'] = 'application/json'
-      request.body = JSON.generate(
-        model: @tts_model,
-        voice: @tts_voice,
-        input: text.to_s[0, 12_000],
-        response_format: 'mp3'
+  def analyze_material(material, lang:, outputs:, instruction:, format:)
+    context = material_context(material, outputs)
+    if context.length <= max_context_chars
+      return chat_completion(
+        system_prompt(lang),
+        action_prompt(instruction, format, context),
+        material
       )
     end
 
-    unless response.success?
-      raise "OpenAI TTS failed: #{response.status} #{response.body.to_s[0, 500]}"
+    notes = context_chunks(context).each_with_index.map do |chunk, index|
+      chat_completion(
+        system_prompt(lang),
+        <<~PROMPT,
+          Extract accurate, concise notes from part #{index + 1} of the material.
+          Preserve facts, arguments, conclusions, and practical recommendations needed for the final analysis.
+          Do not create the final answer yet.
+
+          Material part:
+          #{chunk}
+        PROMPT
+        material
+      )
     end
 
-    dir = File.join('downloads', 'tts')
-    FileUtils.mkdir_p(dir)
-    basename = safe_filename(title || 'audio')
-    path = File.join(dir, "#{basename}-#{SecureRandom.hex(4)}.mp3")
-    File.binwrite(path, response.body)
-    path
+    reduced_notes = reduce_notes(notes, material, lang)
+    chat_completion(
+      system_prompt(lang),
+      action_prompt(instruction, format, reduced_notes),
+      material
+    )
   end
 
-  private
+  def action_prompt(instruction, format, context)
+    <<~PROMPT
+      #{instruction}
+
+      Required format:
+      #{format}
+
+      Material:
+      #{context}
+    PROMPT
+  end
+
+  def context_chunks(text)
+    text.scan(/.{1,#{analysis_chunk_chars}}/m).map(&:strip).reject(&:empty?)
+  end
+
+  def reduce_notes(notes, material, lang)
+    combined = notes.each_with_index.map { |note, index| "Part #{index + 1}:\n#{note}" }.join("\n\n")
+    return combined if combined.length <= max_context_chars
+
+    reduced = context_chunks(combined).map do |chunk|
+      chat_completion(
+        system_prompt(lang),
+        <<~PROMPT,
+          Merge these intermediate notes into a shorter factual set of notes.
+          Preserve distinct ideas, conclusions, and recommendations. Do not create the final answer.
+
+          Notes:
+          #{chunk}
+        PROMPT
+        material
+      )
+    end
+    return reduced.first.to_s if reduced.length == 1
+
+    reduce_notes(reduced, material, lang)
+  end
 
   def chat_completion(system, user, material)
     raise 'OPENAI_API_KEY is not configured' unless configured?
@@ -158,7 +186,7 @@ class AIThinkingService
     end
 
     context = parts.join("\n\n")
-    context.empty? ? '[No text content is available for this material.]' : context[0, max_context_chars]
+    context.empty? ? '[No text content is available for this material.]' : context
   end
 
   def summary_labels(lang)
@@ -198,11 +226,6 @@ class AIThinkingService
     Digest::SHA256.hexdigest("telegram:#{raw}")
   end
 
-  def safe_filename(value)
-    normalized = value.to_s.gsub(/[^0-9A-Za-z._-]+/, '-').gsub(/\A-+|-+\z/, '')
-    normalized.empty? ? 'audio' : normalized[0, 80]
-  end
-
   def present?(value)
     !value.nil? && !value.to_s.strip.empty?
   end
@@ -215,6 +238,12 @@ class AIThinkingService
     raw = ENV['AI_MAX_CONTEXT_CHARS'].to_s.strip
     value = raw.match?(/\A\d+\z/) ? raw.to_i : DEFAULT_MAX_CONTEXT_CHARS
     [value, MIN_CONTEXT_CHARS].max
+  end
+
+  def analysis_chunk_chars
+    raw = ENV['AI_ANALYSIS_CHUNK_CHARS'].to_s.strip
+    value = raw.match?(/\A\d+\z/) ? raw.to_i : [max_context_chars - 2_000, 1_000].max
+    [[value, 1_000].max, max_context_chars - 500].min
   end
 
   def env_integer(name, default, min:)

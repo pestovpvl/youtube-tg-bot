@@ -71,4 +71,22 @@ RSpec.describe AudioTranscriptionService do
       expect { service.send(:cleanup_dir, '/tmp/transcription') }.not_to raise_error
     end
   end
+
+  describe '#transcribe_file' do
+    it 'reports each prepared part before transcription' do
+      path = File.join(Dir.tmpdir, 'source.mp3')
+      parts = %w[part-1.mp3 part-2.mp3]
+      allow(File).to receive(:exist?).with(path).and_return(true)
+      allow(service).to receive(:prepare_audio).and_return(path)
+      allow(service).to receive(:split_if_needed).and_return(parts)
+      allow(service).to receive(:transcribe_part).and_return('one', 'two')
+      allow(service).to receive(:cleanup_dir)
+      progress = []
+
+      result = service.transcribe_file(path, progress: ->(index, total) { progress << [index, total] })
+
+      expect(result).to eq("one\n\ntwo")
+      expect(progress).to eq([[1, 2], [2, 2]])
+    end
+  end
 end

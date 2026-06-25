@@ -1,0 +1,95 @@
+require 'tmpdir'
+require 'fileutils'
+require_relative '../content_repository'
+require_relative '../youtube_content_service'
+
+RSpec.describe YouTubeContentService do
+  let(:tmp_dir) { Dir.mktmpdir }
+  let(:repo) { ContentRepository.new(db_path: File.join(tmp_dir, 'content.sqlite3')) }
+  let(:extractor) { instance_double('YouTubeTranscriptExtractor') }
+  let(:transcriber) { instance_double('AudioTranscriptionService', configured?: true) }
+  let(:downloader) { instance_double('YouTubeDownloader') }
+  let(:service) do
+    described_class.new(
+      content_repo: repo,
+      transcript_extractor: extractor,
+      audio_transcription_service: transcriber,
+      downloader_factory: -> { downloader }
+    )
+  end
+
+  after do
+    FileUtils.remove_entry(tmp_dir) if File.exist?(tmp_dir)
+  end
+
+  def create_material(transcript: nil)
+    id = repo.create_material(
+      telegram_user_id: 1,
+      chat_id: 2,
+      message_id: 3,
+      source_type: 'link',
+      source_url: 'https://www.youtube.com/watch?v=abc123',
+      title: 'Video',
+      transcript: transcript,
+      language: 'en'
+    )
+    repo.find_material(id)
+  end
+
+  it 'reuses a stored transcript without external work' do
+    material = create_material(transcript: 'Stored transcript')
+    allow(extractor).to receive(:extract)
+
+    expect(service.prepare_transcript(material)).to eq('Stored transcript')
+    expect(extractor).not_to have_received(:extract)
+  end
+
+  it 'stores YouTube subtitles when available' do
+    material = create_material
+    allow(extractor).to receive(:extract).with(material['source_url']).and_return('Subtitle transcript')
+
+    result = service.prepare_transcript(material)
+
+    expect(result).to eq('Subtitle transcript')
+    stored = repo.find_material(material['id'])
+    expect(stored['transcript']).to eq('Subtitle transcript')
+    expect(stored['transcription_status']).to eq('completed')
+  end
+
+  it 'downloads and transcribes audio when subtitles are unavailable' do
+    material = create_material
+    audio_dir = File.join(tmp_dir, 'audio')
+    audio_path = File.join(audio_dir, 'video.mp3')
+    FileUtils.mkdir_p(audio_dir)
+    File.binwrite(audio_path, 'audio')
+
+    allow(extractor).to receive(:extract).and_return(nil)
+    allow(downloader).to receive(:download_audio_for_transcription).and_return([audio_path])
+    allow(transcriber).to receive(:transcribe_file).with(
+      audio_path,
+      prompt: 'Video',
+      progress: kind_of(Proc)
+    ).and_return('Audio transcript')
+
+    expect(service.prepare_transcript(material)).to eq('Audio transcript')
+    expect(File.exist?(audio_dir)).to be(false)
+    expect(repo.find_material(material['id'])['transcript']).to eq('Audio transcript')
+  end
+
+  it 'rejects a second transcription claim while processing' do
+    material = create_material
+    expect(repo.claim_transcription(material['id'])).to be(true)
+
+    expect { service.prepare_transcript(material) }
+      .to raise_error(described_class::AlreadyProcessing)
+  end
+
+  it 'marks failed transcription so it can be retried' do
+    material = create_material
+    allow(extractor).to receive(:extract).and_raise('subtitle failure')
+
+    expect { service.prepare_transcript(material) }.to raise_error('subtitle failure')
+    expect(repo.find_material(material['id'])['transcription_status']).to eq('failed')
+    expect(repo.claim_transcription(material['id'])).to be(true)
+  end
+end
