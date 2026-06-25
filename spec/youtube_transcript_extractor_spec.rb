@@ -31,12 +31,12 @@ RSpec.describe YouTubeTranscriptExtractor do
     it 'configures the JavaScript runtime for yt-dlp subtitle extraction' do
       status = instance_double(Process::Status, success?: false)
       original = ENV['YTDLP_JS_RUNTIME']
-      ENV['YTDLP_JS_RUNTIME'] = 'node'
+      ENV['YTDLP_JS_RUNTIME'] = 'deno'
 
       expect(Open3).to receive(:capture3) do |*args|
         runtime_index = args.index('--js-runtimes')
         expect(runtime_index).not_to be_nil
-        expect(args[runtime_index + 1]).to eq('node')
+        expect(args[runtime_index + 1]).to eq('deno')
         ['', '', status]
       end
 
