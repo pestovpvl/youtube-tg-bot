@@ -156,4 +156,33 @@ RSpec.describe TelegramUtils do
     expect(calls).to eq(4)
     expect(described_class).to have_received(:sleep).with(1).exactly(3).times
   end
+
+  describe TelegramUtils::ProgressNotifier do
+    it 'throttles progress updates and suppresses duplicate text' do
+      api = double('api')
+      times = [0.0, 1.0, 4.0, 8.0]
+      notifier = described_class.new(api, 1, min_interval: 3, clock: -> { times.shift })
+      allow(TelegramUtils).to receive(:send_message_with_retry).and_return(true)
+
+      expect(notifier.notify('Checking')).to be(true)
+      expect(notifier.notify('Preparing')).to be(false)
+      expect(notifier.notify('Preparing')).to be(true)
+      expect(notifier.notify('Preparing')).to be(false)
+
+      expect(TelegramUtils).to have_received(:send_message_with_retry)
+        .with(api, 1, 'Checking', max_retries: 1, sleep_on_retry: true)
+      expect(TelegramUtils).to have_received(:send_message_with_retry)
+        .with(api, 1, 'Preparing', max_retries: 1, sleep_on_retry: true)
+    end
+
+    it 'does not throttle a retry after a failed send' do
+      api = double('api')
+      times = [0.0, 0.1]
+      notifier = described_class.new(api, 1, min_interval: 3, clock: -> { times.shift })
+      allow(TelegramUtils).to receive(:send_message_with_retry).and_return(false, true)
+
+      expect(notifier.notify('Checking')).to be(false)
+      expect(notifier.notify('Checking')).to be(true)
+    end
+  end
 end

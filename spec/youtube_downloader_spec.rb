@@ -1,3 +1,4 @@
+require 'tmpdir'
 require_relative '../youtube_downloader'
 
 RSpec.describe YouTubeDownloader do
@@ -542,6 +543,24 @@ RSpec.describe YouTubeDownloader do
 
       result = downloader.download_mp3('https://www.youtube.com/watch?v=abc123')
       expect(result).to eq(['downloads/test123/file.mp3'])
+    end
+  end
+
+  describe '#download_audio_for_transcription' do
+    let(:success_status) { instance_double(Process::Status, success?: true) }
+
+    it 'removes the temporary directory and raises when yt-dlp produces no MP3' do
+      dir = Dir.mktmpdir
+      allow(downloader).to receive(:tmp_dir).and_return(dir)
+      allow(downloader).to receive(:cookie_flags).and_return([])
+      allow(downloader).to receive(:run_cmd).and_return(['', '', success_status])
+      allow(downloader).to receive(:warn)
+
+      expect { downloader.download_audio_for_transcription('https://www.youtube.com/watch?v=abc123') }
+        .to raise_error('yt-dlp did not produce an MP3 audio file.')
+      expect(File.exist?(dir)).to be(false)
+    ensure
+      FileUtils.remove_entry(dir) if dir && File.exist?(dir)
     end
   end
 end

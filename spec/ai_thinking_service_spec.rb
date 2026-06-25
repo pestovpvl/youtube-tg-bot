@@ -1,13 +1,10 @@
-require 'fileutils'
 require_relative '../ai_thinking_service'
 
 RSpec.describe AIThinkingService do
   let(:service) do
     described_class.new(
       api_key: 'test-key',
-      text_model: 'test-text-model',
-      tts_model: 'test-tts-model',
-      tts_voice: 'test-voice'
+      text_model: 'test-text-model'
     )
   end
   let(:material) do
@@ -114,6 +111,59 @@ RSpec.describe AIThinkingService do
       expect { service.summarize(material, lang: 'en') }
         .to raise_error(/OpenAI request failed: 500 server error/)
     end
+
+    it 'analyzes every chunk of a long transcript before the final summary' do
+      original_max = ENV['AI_MAX_CONTEXT_CHARS']
+      original_chunk = ENV['AI_ANALYSIS_CHUNK_CHARS']
+      ENV['AI_MAX_CONTEXT_CHARS'] = '1000'
+      ENV['AI_ANALYSIS_CHUNK_CHARS'] = '500'
+      long_material = material.merge('cleaned_text' => "#{'a' * 600}#{'z' * 600}")
+      responses = [
+        { choices: [{ message: { content: 'notes-a' } }] }.to_json,
+        { choices: [{ message: { content: 'notes-z' } }] }.to_json,
+        { choices: [{ message: { content: 'notes-extra' } }] }.to_json,
+        { choices: [{ message: { content: 'Final summary' } }] }.to_json
+      ]
+      stub_request(:post, 'https://api.openai.com/v1/chat/completions')
+        .to_return(*responses.map { |body| { status: 200, headers: { 'Content-Type' => 'application/json' }, body: body } })
+
+      result = service.summarize(long_material, lang: 'en')
+
+      expect(result).to eq('Final summary')
+      requests = WebMock::RequestRegistry.instance.requested_signatures.hash.keys
+      contents = requests.map { |request| JSON.parse(request.body).dig('messages', 1, 'content') }
+      expect(contents.join).to include('a' * 100)
+      expect(contents.join).to include('z' * 100)
+      expect(contents.last).to include('notes-a')
+      expect(contents.last).to include('notes-z')
+    ensure
+      ENV['AI_MAX_CONTEXT_CHARS'] = original_max
+      ENV['AI_ANALYSIS_CHUNK_CHARS'] = original_chunk
+    end
+
+    it 'stops reducing when the model does not shrink intermediate notes' do
+      original_max = ENV['AI_MAX_CONTEXT_CHARS']
+      original_chunk = ENV['AI_ANALYSIS_CHUNK_CHARS']
+      ENV['AI_MAX_CONTEXT_CHARS'] = '1000'
+      ENV['AI_ANALYSIS_CHUNK_CHARS'] = '500'
+      oversized_notes = 'n' * 600
+
+      stub_request(:post, 'https://api.openai.com/v1/chat/completions')
+        .to_return(
+          status: 200,
+          headers: { 'Content-Type' => 'application/json' },
+          body: { choices: [{ message: { content: oversized_notes } }] }.to_json
+        )
+
+      result = service.send(:reduce_notes, [oversized_notes, oversized_notes], material, 'en')
+
+      expect(result.length).to eq(1_000)
+      expect(result).to start_with('Part 1:')
+      expect(WebMock::RequestRegistry.instance.requested_signatures.hash.values.sum).to eq(3)
+    ensure
+      ENV['AI_MAX_CONTEXT_CHARS'] = original_max
+      ENV['AI_ANALYSIS_CHUNK_CHARS'] = original_chunk
+    end
   end
 
   describe '#answer_question' do
@@ -131,32 +181,6 @@ RSpec.describe AIThinkingService do
       content = request_body['messages'].last['content']
       expect(content).to include('Why does this matter?')
       expect(content).to include('This mode only answers questions about the current material')
-    end
-  end
-
-  describe '#speech_to_file' do
-    before do
-      allow(SecureRandom).to receive(:hex).and_return('abcd')
-    end
-
-    after do
-      FileUtils.rm_f(File.join('downloads', 'tts', 'audio-abcd.mp3'))
-    end
-
-    it 'requests mp3 speech and writes the returned bytes' do
-      stub_request(:post, 'https://api.openai.com/v1/audio/speech')
-        .to_return(status: 200, body: 'MP3BYTES')
-
-      path = service.speech_to_file('hello', lang: 'en', title: nil)
-
-      expect(File.binread(path)).to eq('MP3BYTES')
-      request_body = last_request_body
-      expect(request_body).to include(
-        'model' => 'test-tts-model',
-        'voice' => 'test-voice',
-        'input' => 'hello',
-        'response_format' => 'mp3'
-      )
     end
   end
 end
