@@ -73,11 +73,13 @@ class YouTubeContentService
     progress&.call(:preparing_audio, {})
     files = downloader.download_audio_for_transcription(url)
     begin
+      prompt = material['title'].to_s.strip
+      prompt = url if prompt.empty?
       files.each_with_index.map do |path, index|
         progress&.call(:transcribing_file, index: index + 1, total: files.size)
         @audio_transcription_service.transcribe_file(
           path,
-          prompt: material['title'] || url,
+          prompt: prompt,
           progress: ->(part, total) { progress&.call(:transcribing_part, index: part, total: total) }
         )
       end.reject(&:empty?).join("\n\n").strip

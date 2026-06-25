@@ -76,6 +76,25 @@ RSpec.describe YouTubeContentService do
     expect(repo.find_material(material['id'])['transcript']).to eq('Audio transcript')
   end
 
+  it 'uses the video URL as the transcription prompt when the title is blank' do
+    material = create_material
+    material['title'] = '  '
+    audio_dir = File.join(tmp_dir, 'blank-title-audio')
+    audio_path = File.join(audio_dir, 'video.mp3')
+    FileUtils.mkdir_p(audio_dir)
+    File.binwrite(audio_path, 'audio')
+
+    allow(extractor).to receive(:extract).and_return(nil)
+    allow(downloader).to receive(:download_audio_for_transcription).and_return([audio_path])
+    expect(transcriber).to receive(:transcribe_file).with(
+      audio_path,
+      prompt: material['source_url'],
+      progress: kind_of(Proc)
+    ).and_return('Audio transcript')
+
+    expect(service.prepare_transcript(material)).to eq('Audio transcript')
+  end
+
   it 'rejects a second transcription claim while processing' do
     material = create_material
     expect(repo.claim_transcription(material['id'])).to eq(:claimed)
