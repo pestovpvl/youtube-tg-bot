@@ -252,12 +252,20 @@ class YouTubeDownloader
   end
 
   def normalize_error(err)
-    value = err.to_s.dup
+    value = err.to_s
     return value if value.encoding == Encoding::UTF_8 && value.valid_encoding?
 
-    value.encode(Encoding::UTF_8, invalid: :replace, undef: :replace, replace: '?')
+    candidate = value.dup
+    if candidate.encoding == Encoding::ASCII_8BIT || candidate.encoding == Encoding::BINARY
+      candidate.force_encoding(Encoding::UTF_8)
+      return candidate if candidate.valid_encoding?
+
+      return candidate.scrub('?')
+    end
+
+    candidate.encode(Encoding::UTF_8, invalid: :replace, undef: :replace, replace: '?')
   rescue Encoding::UndefinedConversionError, Encoding::InvalidByteSequenceError
-    value.dup.force_encoding(Encoding::UTF_8).scrub('?')
+    candidate.force_encoding(Encoding::UTF_8).scrub('?')
   end
 
   def tmp_dir

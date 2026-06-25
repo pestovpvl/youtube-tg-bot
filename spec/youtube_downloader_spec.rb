@@ -298,6 +298,15 @@ RSpec.describe YouTubeDownloader do
       expect(result).to include('bad byte')
       expect(error.encoding).to eq(original_encoding)
     end
+
+    it 'preserves valid UTF-8 bytes tagged as ASCII-8BIT' do
+      error = "WARNING: [youtube] résumé €".dup.force_encoding(Encoding::ASCII_8BIT)
+
+      result = downloader.send(:normalize_error, error)
+
+      expect(result).to eq("WARNING: [youtube] résumé €")
+      expect(result.encoding).to eq(Encoding::UTF_8)
+    end
   end
   
   describe '#entry_to_url' do
