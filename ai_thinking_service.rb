@@ -182,21 +182,32 @@ class AIThinkingService
 
   def material_context(material, outputs)
     parts = []
-    parts << "Title: #{safe_text(material['title'])}" if present?(material['title'])
-    parts << "Source type: #{safe_text(material['source_type'])}"
-    parts << "Source URL: #{safe_text(material['source_url'])}" if present?(material['source_url'])
-    parts << "Original text:\n#{safe_text(material['original_text'])}" if present?(material['original_text'])
-    parts << "Cleaned text:\n#{safe_text(material['cleaned_text'])}" if present?(material['cleaned_text'])
-    parts << "Transcript:\n#{safe_text(material['transcript'])}" if present?(material['transcript'])
+    append_context_field(parts, 'Title', material['title'])
+    append_context_field(parts, 'Source type', material['source_type'], required: true)
+    append_context_field(parts, 'Source URL', material['source_url'])
+    append_context_field(parts, 'Original text', material['original_text'], multiline: true)
+    append_context_field(parts, 'Cleaned text', material['cleaned_text'], multiline: true)
+    append_context_field(parts, 'Transcript', material['transcript'], multiline: true)
 
     outputs.each do |output|
-      next unless output && present?(output['content_text'])
+      next unless output
 
-      parts << "#{safe_text(output['output_type'])}:\n#{safe_text(output['content_text'])}"
+      content = safe_text(output['content_text'])
+      next if content.strip.empty?
+
+      parts << "#{safe_text(output['output_type'])}:\n#{content}"
     end
 
     context = parts.join("\n\n")
     context.empty? ? '[No text content is available for this material.]' : context
+  end
+
+  def append_context_field(parts, label, value, multiline: false, required: false)
+    text = safe_text(value)
+    return if !required && text.strip.empty?
+
+    separator = multiline ? ":\n" : ': '
+    parts << "#{label}#{separator}#{text}"
   end
 
   def summary_labels(lang)
