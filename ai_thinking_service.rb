@@ -1,15 +1,21 @@
 require 'digest'
 require 'faraday'
 require 'json'
+require 'securerandom'
+require 'fileutils'
 
 class AIThinkingService
   DEFAULT_TEXT_MODEL = 'gpt-4o-mini'
+  DEFAULT_TTS_MODEL = 'gpt-4o-mini-tts'
+  DEFAULT_TTS_VOICE = 'alloy'
   DEFAULT_MAX_CONTEXT_CHARS = 18_000
   MIN_CONTEXT_CHARS = 1_000
 
-  def initialize(api_key: ENV['OPENAI_API_KEY'], text_model: ENV['OPENAI_TEXT_MODEL'])
+  def initialize(api_key: ENV['OPENAI_API_KEY'], text_model: ENV['OPENAI_TEXT_MODEL'], tts_model: ENV['OPENAI_TTS_MODEL'], tts_voice: ENV['OPENAI_TTS_VOICE'])
     @api_key = api_key.to_s.strip
     @text_model = present_or_default(text_model, DEFAULT_TEXT_MODEL)
+    @tts_model = present_or_default(tts_model, DEFAULT_TTS_MODEL)
+    @tts_voice = present_or_default(tts_voice, DEFAULT_TTS_VOICE)
   end
 
   def configured?
@@ -67,6 +73,31 @@ class AIThinkingService
       PROMPT
       material
     )
+  end
+
+  def speech_to_file(text, lang:, title: nil)
+    raise 'OPENAI_API_KEY is not configured' unless configured?
+
+    response = connection.post('/v1/audio/speech') do |request|
+      request.headers['Content-Type'] = 'application/json'
+      request.body = JSON.generate(
+        model: @tts_model,
+        voice: @tts_voice,
+        input: text.to_s[0, 12_000],
+        response_format: 'mp3'
+      )
+    end
+
+    unless response.success?
+      raise "OpenAI TTS failed: #{response.status} #{response.body.to_s[0, 500]}"
+    end
+
+    dir = File.join('downloads', 'tts')
+    FileUtils.mkdir_p(dir)
+    basename = safe_filename(title || 'audio')
+    path = File.join(dir, "#{basename}-#{SecureRandom.hex(4)}.mp3")
+    File.binwrite(path, response.body)
+    path
   end
 
   private
@@ -165,6 +196,11 @@ class AIThinkingService
   def safety_identifier(material)
     raw = material['telegram_user_id'] || material[:telegram_user_id] || 'unknown'
     Digest::SHA256.hexdigest("telegram:#{raw}")
+  end
+
+  def safe_filename(value)
+    normalized = value.to_s.gsub(/[^0-9A-Za-z._-]+/, '-').gsub(/\A-+|-+\z/, '')
+    normalized.empty? ? 'audio' : normalized[0, 80]
   end
 
   def present?(value)

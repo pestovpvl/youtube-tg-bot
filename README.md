@@ -13,7 +13,7 @@ A simple Telegram bot that takes a YouTube video or playlist link and returns MP
 - Sends MP3 files directly via Telegram.
 - Cleans up temporary files after sending.
 - Multi-language responses (English and Russian, auto-detected from Telegram `language_code`).
-- Stores text/link/uploaded media materials and offers AI actions: summary, thinking card, and allowlisted `/ask` questions about the last material.
+- Stores text/link/uploaded media materials and offers AI actions: text-to-speech audio, summary, thinking card, and allowlisted `/ask` questions about the last material.
 
 ## Requirements
 - Ruby 3.x
@@ -59,11 +59,15 @@ TELEGRAM_CONNECTION_OPEN_TIMEOUT – Telegram API connection open timeout in sec
 
 DATABASE_URL – optional SQLite file path for download history and diagnostics (default: `db/downloads.sqlite3`).
 
-OPENAI_API_KEY – optional OpenAI API key. Required for AI summary, thinking card, `/ask`, and speech-to-text fallback.
+OPENAI_API_KEY – optional OpenAI API key. Required for AI summary, thinking card, `/ask`, and text-to-speech audio actions.
 
 OPENAI_TEXT_MODEL – OpenAI model for text reasoning responses (default: `gpt-4o-mini`).
 
 OPENAI_TRANSCRIBE_MODEL – OpenAI model for speech-to-text fallback when YouTube subtitles are unavailable (default: `gpt-4o-transcribe`).
+
+OPENAI_TTS_MODEL – OpenAI text-to-speech model (default: `gpt-4o-mini-tts`).
+
+OPENAI_TTS_VOICE – OpenAI text-to-speech voice (default: `alloy`).
 
 ALLOWED_AI_USER_IDS – comma-separated Telegram user IDs allowed to use all AI/content features: text materials, AI buttons, `/ask`, and `/question`.
 
@@ -94,12 +98,13 @@ The bot now stores processed materials in SQLite:
 - User language can be set with `/language en` or `/language ru`.
 
 After a material is saved, the bot shows buttons:
+- `Make audio` / `Сделать аудио`
 - `Summary` / `Саммари`
 - `Thinking card` / `Карточка мышления`
 - `Ask a question` / `Задать вопрос`
 - `Save` / `Сохранить`
 
-AI/content features are intentionally restricted. A user must be listed in `ALLOWED_AI_USER_IDS` to save text materials, receive AI buttons after YouTube downloads, generate summaries/cards, or use `/ask`. Existing YouTube-to-MP3 conversion remains available to everyone.
+AI/content features are intentionally restricted. A user must be listed in `ALLOWED_AI_USER_IDS` to save text materials, receive AI buttons after YouTube downloads, generate summaries/cards/audio, or use `/ask`. Existing YouTube-to-MP3 conversion remains available to everyone.
 
 ## Download History
 
@@ -123,6 +128,7 @@ Content materials are stored separately in the same SQLite database when content
 - Send `/language en`, then send English text. Verify English buttons and AI responses.
 - Click `Summary` for a text material.
 - Click `Thinking card` for a text material.
+- Click `Make audio` for a text material and confirm an MP3 is returned.
 - Send a Telegram video file as an allowed user and confirm the bot transcribes it and returns AI buttons.
 - Send `/ask Why is this important?` from an allowed Telegram user after a material was saved.
 - Send `/ask ...` from a non-allowed user and confirm the bot refuses.
