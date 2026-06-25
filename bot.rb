@@ -338,6 +338,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         Thread.new do
           begin
             if material_text(material).empty? && material['source_type'] == 'link'
+              progress_notifier = TelegramUtils::ProgressNotifier.new(bot.api, chat_id)
               progress = lambda do |stage, details|
                 key =
                   case stage
@@ -348,16 +349,11 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
                 next unless key
 
                 args = stage == :transcribing_part ? [details[:index], details[:total]] : []
-                TelegramUtils.send_message_with_retry(
-                  bot.api,
-                  chat_id,
-                  t_lang(lang, key, *args),
-                  sleep_on_retry: false
-                )
+                progress_notifier.notify(t_lang(lang, key, *args))
               end
               transcript = youtube_content_service.prepare_transcript(material, progress: progress)
               material = material.merge('transcript' => transcript)
-              TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :analyzing_transcript), sleep_on_retry: false)
+              TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :analyzing_transcript))
             end
 
             case action

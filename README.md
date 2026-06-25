@@ -85,6 +85,8 @@ TRANSCRIPTION_MAX_UPLOAD_BYTES – max bytes per transcription upload, kept belo
 
 TRANSCRIPTION_CLAIM_TIMEOUT_SECONDS – time after which an interrupted transcription claim can be reclaimed (default: `3600`, minimum: `60`).
 
+TRANSCRIPTION_PROGRESS_INTERVAL_SECONDS – minimum delay between Telegram transcription progress messages (default: `3`, minimum: `0.5`).
+
 MAX_CONCURRENT_AI_JOBS – max concurrent AI/content jobs across the process (default: `2`). The bot also allows only one active AI job per chat.
 
 ## Content Thinking
