@@ -5,6 +5,7 @@ require 'json'
 class AIThinkingService
   DEFAULT_TEXT_MODEL = 'gpt-4o-mini'
   DEFAULT_MAX_CONTEXT_CHARS = 18_000
+  MAX_REDUCTION_DEPTH = 3
   MIN_CONTEXT_CHARS = 1_000
 
   def initialize(api_key: ENV['OPENAI_API_KEY'], text_model: ENV['OPENAI_TEXT_MODEL'])
@@ -108,9 +109,10 @@ class AIThinkingService
     text.scan(/.{1,#{analysis_chunk_chars}}/m).map(&:strip).reject(&:empty?)
   end
 
-  def reduce_notes(notes, material, lang)
+  def reduce_notes(notes, material, lang, depth: 0)
     combined = notes.each_with_index.map { |note, index| "Part #{index + 1}:\n#{note}" }.join("\n\n")
     return combined if combined.length <= max_context_chars
+    return combined[0, max_context_chars] if depth >= MAX_REDUCTION_DEPTH
 
     reduced = context_chunks(combined).map do |chunk|
       chat_completion(
@@ -125,9 +127,11 @@ class AIThinkingService
         material
       )
     end
-    return reduced.first.to_s if reduced.length == 1
+    reduced_combined = reduced.each_with_index.map { |note, index| "Part #{index + 1}:\n#{note}" }.join("\n\n")
+    return reduced_combined[0, max_context_chars] if reduced_combined.length >= combined.length
+    return reduced.first.to_s[0, max_context_chars] if reduced.length == 1
 
-    reduce_notes(reduced, material, lang)
+    reduce_notes(reduced, material, lang, depth: depth + 1)
   end
 
   def chat_completion(system, user, material)

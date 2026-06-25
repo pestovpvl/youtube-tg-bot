@@ -78,7 +78,7 @@ RSpec.describe YouTubeContentService do
 
   it 'rejects a second transcription claim while processing' do
     material = create_material
-    expect(repo.claim_transcription(material['id'])).to be(true)
+    expect(repo.claim_transcription(material['id'])).to eq(:claimed)
 
     expect { service.prepare_transcript(material) }
       .to raise_error(described_class::AlreadyProcessing)
@@ -90,6 +90,22 @@ RSpec.describe YouTubeContentService do
 
     expect { service.prepare_transcript(material) }.to raise_error('subtitle failure')
     expect(repo.find_material(material['id'])['transcription_status']).to eq('failed')
-    expect(repo.claim_transcription(material['id'])).to be(true)
+    expect(repo.claim_transcription(material['id'])).to eq(:claimed)
+  end
+
+  it 'reports storage failures separately from active processing' do
+    material = create_material
+    allow(repo).to receive(:claim_transcription).with(material['id']).and_return(:unavailable)
+
+    expect { service.prepare_transcript(material) }
+      .to raise_error(described_class::StorageUnavailable)
+  end
+
+  it 'loads a transcript completed by another worker while claiming' do
+    material = create_material
+    repo.complete_transcription(material['id'], 'Concurrent transcript')
+    allow(repo).to receive(:claim_transcription).with(material['id']).and_return(:completed)
+
+    expect(service.prepare_transcript(material)).to eq('Concurrent transcript')
   end
 end

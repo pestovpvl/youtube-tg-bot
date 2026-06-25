@@ -104,11 +104,21 @@ class ContentRepository
         SQL
         [timestamp, material_id]
       )
-      @db.changes == 1
+      return :claimed if @db.changes == 1
+
+      row = @db.get_first_row(
+        'SELECT transcript, transcription_status FROM materials WHERE id = ? LIMIT 1',
+        [material_id]
+      )
+      return :missing unless row
+      return :completed unless row['transcript'].to_s.strip.empty?
+      return :processing if row['transcription_status'] == 'processing'
+
+      :unavailable
     end
   rescue SQLite3::Exception => e
     warn "ContentRepository#claim_transcription failed: #{e.class}: #{e.message}"
-    false
+    :unavailable
   end
 
   def complete_transcription(material_id, transcript)

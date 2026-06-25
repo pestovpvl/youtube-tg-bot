@@ -92,7 +92,16 @@ class YouTubeDownloader
         return
       end
     end
-    Dir.glob(File.join(dir, '*.mp3'))
+    files = Dir.glob(File.join(dir, '*.mp3'))
+    return files unless files.empty?
+
+    message = 'yt-dlp did not produce an MP3 audio file.'
+    warn message
+    FileUtils.remove_entry(dir) if File.exist?(dir)
+    @bot.api.send_message(chat_id: @chat_id, text: message) if notify && @bot
+    raise message unless notify
+
+    nil
   end
 
   def run_cmd(*cmd)
