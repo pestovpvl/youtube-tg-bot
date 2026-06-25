@@ -41,13 +41,12 @@ LOCALES = {
     ask_usage: "Use /ask your question about the last material.",
     ask_not_allowed: "This mode is currently available only to allowed users.",
     ask_unrelated: "This mode only answers questions about the current material. Please ask something related to this video, audio, or text.",
-    make_audio_button: "🎧 Make audio",
+    action_unavailable: "This action is no longer available.",
     summary_button: "📝 Summary",
     thinking_card_button: "🧠 Thinking card",
     ask_button: "❓ Ask a question",
     save_button: "💾 Save",
-    ask_prompt: "Send /ask followed by your question about this material.",
-    audio_done: ->(title, minutes) { "🎧 Done: #{title}\nLength: approximately #{minutes} min\nMode: cleaned audio" }
+    ask_prompt: "Send /ask followed by your question about this material."
   },
   'ru' => {
     start:         "Пришли ссылку на видео или плейлист YouTube, я верну MP3.",
@@ -89,13 +88,12 @@ LOCALES = {
     ask_usage: "Используй /ask и вопрос по последнему материалу.",
     ask_not_allowed: "Этот режим пока доступен только разрешенным пользователям.",
     ask_unrelated: "Этот режим отвечает только по текущему материалу. Задай вопрос, связанный с этим видео, аудио или текстом.",
-    make_audio_button: "🎧 Сделать аудио",
+    action_unavailable: "Это действие больше недоступно.",
     summary_button: "📝 Саммари",
     thinking_card_button: "🧠 Карточка мышления",
     ask_button: "❓ Задать вопрос",
     save_button: "💾 Сохранить",
-    ask_prompt: "Отправь /ask и свой вопрос по этому материалу.",
-    audio_done: ->(title, minutes) { "🎧 Готово: #{title}\nДлина: примерно #{minutes} мин\nРежим: очищенное аудио" }
+    ask_prompt: "Отправь /ask и свой вопрос по этому материалу."
   }
 }
 
