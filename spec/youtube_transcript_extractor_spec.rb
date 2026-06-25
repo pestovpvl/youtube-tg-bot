@@ -18,7 +18,7 @@ RSpec.describe YouTubeTranscriptExtractor do
       status = instance_double(Process::Status, success?: false)
       error = "WARNING: [youtube] résumé \xFF".b
       allow(Open3).to receive(:capture3).and_return(['', error, status])
-      allow_any_instance_of(described_class).to receive(:cleanup_dir)
+allow_any_instance_of(described_class).to receive(:cleanup_dir).and_call_original
 
       extractor = described_class.new
       expect(extractor).to receive(:warn) do |message|
