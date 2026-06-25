@@ -1,6 +1,7 @@
 require 'digest'
 require 'faraday'
 require 'json'
+require_relative 'safe_text_helper'
 
 class AIThinkingService
   DEFAULT_TEXT_MODEL = 'gpt-4o-mini'
@@ -38,6 +39,7 @@ class AIThinkingService
   end
 
   def answer_question(material, question, lang:, outputs: [])
+    question = safe_text(question)
     chat_completion(
       system_prompt(lang),
       <<~PROMPT,
@@ -94,6 +96,10 @@ class AIThinkingService
   end
 
   def action_prompt(instruction, format, context)
+    instruction = safe_text(instruction)
+    format = safe_text(format)
+    context = safe_text(context)
+
     <<~PROMPT
       #{instruction}
 
@@ -176,21 +182,32 @@ class AIThinkingService
 
   def material_context(material, outputs)
     parts = []
-    parts << "Title: #{material['title']}" if present?(material['title'])
-    parts << "Source type: #{material['source_type']}"
-    parts << "Source URL: #{material['source_url']}" if present?(material['source_url'])
-    parts << "Original text:\n#{material['original_text']}" if present?(material['original_text'])
-    parts << "Cleaned text:\n#{material['cleaned_text']}" if present?(material['cleaned_text'])
-    parts << "Transcript:\n#{material['transcript']}" if present?(material['transcript'])
+    append_context_field(parts, 'Title', material['title'])
+    append_context_field(parts, 'Source type', material['source_type'], required: true)
+    append_context_field(parts, 'Source URL', material['source_url'])
+    append_context_field(parts, 'Original text', material['original_text'], multiline: true)
+    append_context_field(parts, 'Cleaned text', material['cleaned_text'], multiline: true)
+    append_context_field(parts, 'Transcript', material['transcript'], multiline: true)
 
     outputs.each do |output|
-      next unless output && present?(output['content_text'])
+      next unless output
 
-      parts << "#{output['output_type']}:\n#{output['content_text']}"
+      content = safe_text(output['content_text'])
+      next if content.strip.empty?
+
+      parts << "#{safe_text(output['output_type'])}:\n#{content}"
     end
 
     context = parts.join("\n\n")
     context.empty? ? '[No text content is available for this material.]' : context
+  end
+
+  def append_context_field(parts, label, value, multiline: false, required: false)
+    text = safe_text(value)
+    return if !required && text.strip.empty?
+
+    separator = multiline ? ":\n" : ': '
+    parts << "#{label}#{separator}#{text}"
   end
 
   def summary_labels(lang)
@@ -231,11 +248,16 @@ class AIThinkingService
   end
 
   def present?(value)
-    !value.nil? && !value.to_s.strip.empty?
+    !value.nil? && !safe_text(value).strip.empty?
   end
 
   def present_or_default(value, default)
-    value.to_s.strip.empty? ? default : value.to_s.strip
+    text = safe_text(value).strip
+    text.empty? ? default : text
+  end
+
+  def safe_text(value)
+    SafeTextHelper.safe_text(value)
   end
 
   def max_context_chars
