@@ -83,6 +83,8 @@ TRANSCRIPTION_SEGMENT_SECONDS – segment length for transcription chunks (defau
 
 TRANSCRIPTION_MAX_UPLOAD_BYTES – max bytes per transcription upload, kept below OpenAI's 25 MB file limit by default (default: `25165824`, 24 MiB).
 
+TRANSCRIPTION_CLAIM_TIMEOUT_SECONDS – time after which an interrupted transcription claim can be reclaimed (default: `3600`, minimum: `60`).
+
 MAX_CONCURRENT_AI_JOBS – max concurrent AI/content jobs across the process (default: `2`). The bot also allows only one active AI job per chat.
 
 ## Content Thinking
