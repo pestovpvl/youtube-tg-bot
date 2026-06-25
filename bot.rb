@@ -16,6 +16,7 @@ require_relative 'youtube_transcript_extractor'
 require_relative 'audio_transcription_service'
 require_relative 'youtube_content_service'
 require_relative 'telegram_file_downloader'
+require_relative 'message_content_helper'
 
 class NullDownloadsRepository
   def create(**)
@@ -229,7 +230,7 @@ end
 def log_incoming_message(message)
   return unless ENV['LOG_INCOMING_MESSAGES'].to_s == '1'
 
-  text = message.respond_to?(:text) ? message.text.to_s[0, 120] : ''
+  text = MessageContentHelper.text_preview(message)
   media_type = telegram_media(message)&.fetch(:source_type, nil)
   warn "Incoming message chat=#{message.chat&.id} from=#{message.from&.id} media=#{media_type || 'none'} text=#{text.inspect}"
 end
@@ -454,7 +455,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
       next
     end
 
-    text = message.text.to_s.strip
+    text = MessageContentHelper.incoming_text(message)
     next if text.empty?
 
     if text.start_with?('/language')
@@ -750,7 +751,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         telegram_user_id: message.from&.id,
         chat_id: message.chat.id,
         message_id: message.message_id,
-        source_type: message.respond_to?(:forward_date) && message.forward_date ? 'forwarded_text' : 'text',
+        source_type: MessageContentHelper.forwarded_text?(message) ? 'forwarded_text' : 'text',
         title: text.lines.first.to_s.strip[0, 80],
         original_text: text,
         cleaned_text: text,
