@@ -1,5 +1,45 @@
 module TelegramUtils
   MAX_RETRY_AFTER = (ENV['MAX_RETRY_AFTER'] || 10).to_i
+  DEFAULT_PROGRESS_INTERVAL_SECONDS = 3
+
+  class ProgressNotifier
+    def initialize(api, chat_id, min_interval: nil, clock: nil)
+      @api = api
+      @chat_id = chat_id
+      @min_interval = min_interval || progress_interval_seconds
+      @clock = clock || -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }
+      @last_sent_at = nil
+      @last_text = nil
+    end
+
+    def notify(text)
+      return false if text.to_s.empty? || text == @last_text
+
+      current_time = @clock.call
+      return false if @last_sent_at && current_time - @last_sent_at < @min_interval
+
+      sent = TelegramUtils.send_message_with_retry(
+        @api,
+        @chat_id,
+        text,
+        max_retries: 1,
+        sleep_on_retry: true
+      )
+      if sent
+        @last_sent_at = current_time
+        @last_text = text
+      end
+      sent
+    end
+
+    private
+
+    def progress_interval_seconds
+      raw = ENV['TRANSCRIPTION_PROGRESS_INTERVAL_SECONDS'].to_s.strip
+      value = raw.match?(/\A\d+(?:\.\d+)?\z/) ? raw.to_f : DEFAULT_PROGRESS_INTERVAL_SECONDS
+      [value, 0.5].max
+    end
+  end
 
   def self.send_message_with_retry(api, chat_id, text, reply_markup: nil, max_retries: 1, sleep_on_retry: true)
     attempts = 0
