@@ -59,11 +59,13 @@ class YouTubeDownloader
     cookie_args = append_flags(base_args + [url], available_cookie_flags)
     current_args = base_args + [url]
     _out, err, status = run_cmd(YTDLP, *current_args)
+    err = normalize_error(err)
     unless status.success?
       if !available_cookie_flags.empty?
         warn 'Retrying yt-dlp download with cookies after unauthenticated attempt failed'
         current_args = cookie_args
         _out, err, status = run_cmd(YTDLP, *current_args)
+        err = normalize_error(err)
       end
 
       if !status.success? && http_403?(err)
@@ -71,6 +73,7 @@ class YouTubeDownloader
         attempt_fallbacks(current_args).each do |fallback_args|
           current_args = fallback_args
           _out, err, status = run_cmd(YTDLP, *fallback_args)
+          err = normalize_error(err)
           break if status.success?
         end
       end
@@ -79,6 +82,7 @@ class YouTubeDownloader
         warn 'Retrying yt-dlp download without cookies due to invalid YouTube session state'
         current_args = without_cookie_flags(current_args)
         _out, err, status = run_cmd(YTDLP, *current_args)
+        err = normalize_error(err)
       end
 
       unless status.success?
@@ -137,7 +141,8 @@ class YouTubeDownloader
   end
 
   def failure_message(err)
-    return 'yt-dlp failed to download the audio.' if err.nil? || err.empty?
+    err = normalize_error(err)
+    return 'yt-dlp failed to download the audio.' if err.empty?
     if cookies_invalid?(err)
       return 'YouTube cookies are invalid or expired. Refresh cookies and configure YTDLP_COOKIES_FILE or YTDLP_BROWSER.'
     end
@@ -161,32 +166,37 @@ class YouTubeDownloader
   end
 
   def missing_js_runtime?(output)
-    return false if output.nil? || output.empty?
+    output = normalize_error(output)
+    return false if output.empty?
 
     output.include?('No supported JavaScript runtime could be found')
   end
 
   def bot_challenge?(output)
-    return false if output.nil? || output.empty?
+    output = normalize_error(output)
+    return false if output.empty?
 
     output.include?("Sign in to confirm you’re not a bot") ||
       output.include?("Sign in to confirm you're not a bot")
   end
 
   def cookies_invalid?(output)
-    return false if output.nil? || output.empty?
+    output = normalize_error(output)
+    return false if output.empty?
 
     output.include?('The provided YouTube account cookies are no longer valid')
   end
 
   def challenge_solver_failed?(output)
-    return false if output.nil? || output.empty?
+    output = normalize_error(output)
+    return false if output.empty?
 
     output.include?('challenge solving failed')
   end
 
   def reloadable_session_error?(output)
-    return false if output.nil? || output.empty?
+    output = normalize_error(output)
+    return false if output.empty?
 
     output.include?('The page needs to be reloaded') ||
       output.include?('playability status: UNPLAYABLE')
@@ -239,6 +249,15 @@ class YouTubeDownloader
     reordered = args.dup
     url = reordered.pop
     yield(reordered, url)
+  end
+
+  def normalize_error(err)
+    value = err.to_s
+    return value if value.encoding == Encoding::UTF_8 && value.valid_encoding?
+
+    value.encode(Encoding::UTF_8, invalid: :replace, undef: :replace, replace: '?')
+  rescue Encoding::UndefinedConversionError, Encoding::InvalidByteSequenceError
+    value.force_encoding(Encoding::BINARY).scrub('?')
   end
 
   def tmp_dir
