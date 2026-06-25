@@ -140,6 +140,30 @@ RSpec.describe AIThinkingService do
       ENV['AI_MAX_CONTEXT_CHARS'] = original_max
       ENV['AI_ANALYSIS_CHUNK_CHARS'] = original_chunk
     end
+
+    it 'stops reducing when the model does not shrink intermediate notes' do
+      original_max = ENV['AI_MAX_CONTEXT_CHARS']
+      original_chunk = ENV['AI_ANALYSIS_CHUNK_CHARS']
+      ENV['AI_MAX_CONTEXT_CHARS'] = '1000'
+      ENV['AI_ANALYSIS_CHUNK_CHARS'] = '500'
+      oversized_notes = 'n' * 600
+
+      stub_request(:post, 'https://api.openai.com/v1/chat/completions')
+        .to_return(
+          status: 200,
+          headers: { 'Content-Type' => 'application/json' },
+          body: { choices: [{ message: { content: oversized_notes } }] }.to_json
+        )
+
+      result = service.send(:reduce_notes, [oversized_notes, oversized_notes], material, 'en')
+
+      expect(result.length).to eq(1_000)
+      expect(result).to start_with('Part 1:')
+      expect(WebMock::RequestRegistry.instance.requested_signatures.hash.values.sum).to eq(3)
+    ensure
+      ENV['AI_MAX_CONTEXT_CHARS'] = original_max
+      ENV['AI_ANALYSIS_CHUNK_CHARS'] = original_chunk
+    end
   end
 
   describe '#answer_question' do

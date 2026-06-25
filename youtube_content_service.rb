@@ -3,6 +3,7 @@ require 'uri'
 
 class YouTubeContentService
   class AlreadyProcessing < StandardError; end
+  class StorageUnavailable < StandardError; end
   class UnsupportedSource < StandardError; end
 
   YOUTUBE_HOSTS = %w[youtube.com www.youtube.com m.youtube.com youtu.be].freeze
@@ -21,7 +22,20 @@ class YouTubeContentService
     material_id = material.fetch('id')
     url = material['source_url'].to_s
     raise UnsupportedSource, 'Material is not a YouTube link' unless youtube_url?(url)
-    raise AlreadyProcessing, 'Material transcription is already in progress' unless @content_repo.claim_transcription(material_id)
+
+    case @content_repo.claim_transcription(material_id)
+    when :claimed
+      nil
+    when :processing
+      raise AlreadyProcessing, 'Material transcription is already in progress'
+    when :completed
+      stored = @content_repo.find_material(material_id)
+      transcript = stored && stored['transcript'].to_s.strip
+      return transcript unless transcript.to_s.empty?
+      raise StorageUnavailable, 'Completed transcript could not be loaded'
+    else
+      raise StorageUnavailable, 'Material transcription state could not be reserved'
+    end
 
     begin
       progress&.call(:checking_subtitles, {})

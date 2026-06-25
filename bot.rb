@@ -366,6 +366,8 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
             end
           rescue YouTubeContentService::AlreadyProcessing
             TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :transcription_in_progress), sleep_on_retry: false)
+          rescue YouTubeContentService::StorageUnavailable
+            TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :content_storage_unavailable), sleep_on_retry: false)
           rescue YouTubeContentService::UnsupportedSource
             TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :no_material), sleep_on_retry: false)
           rescue => e
