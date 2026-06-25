@@ -17,6 +17,7 @@ require_relative 'audio_transcription_service'
 require_relative 'youtube_content_service'
 require_relative 'telegram_file_downloader'
 require_relative 'message_content_helper'
+require_relative 'safe_text_helper'
 
 class NullDownloadsRepository
   def create(**)
@@ -374,7 +375,9 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           rescue YouTubeContentService::UnsupportedSource
             TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :unsupported_youtube_source), sleep_on_retry: false)
           rescue => e
-            warn "Content action failed: #{e.class}: #{e.message}"
+            error_message = SafeTextHelper.safe_text(e.message)
+            error_location = SafeTextHelper.safe_text(e.backtrace&.first)
+            warn "Content action failed: #{e.class}: #{error_message} at #{error_location}"
             TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :ai_failed), sleep_on_retry: false)
           ensure
             ai_jobs.finish(chat_id)

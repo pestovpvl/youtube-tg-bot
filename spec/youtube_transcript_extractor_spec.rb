@@ -18,7 +18,6 @@ RSpec.describe YouTubeTranscriptExtractor do
       status = instance_double(Process::Status, success?: false)
       error = "WARNING: [youtube] résumé \xFF".b
       allow(Open3).to receive(:capture3).and_return(['', error, status])
-allow_any_instance_of(described_class).to receive(:cleanup_dir).and_call_original
 
       extractor = described_class.new
       expect(extractor).to receive(:warn) do |message|
@@ -27,6 +26,23 @@ allow_any_instance_of(described_class).to receive(:cleanup_dir).and_call_origina
       end
 
       expect(extractor.extract('https://youtu.be/example')).to be_nil
+    end
+
+    it 'configures the JavaScript runtime for yt-dlp subtitle extraction' do
+      status = instance_double(Process::Status, success?: false)
+      original = ENV['YTDLP_JS_RUNTIME']
+      ENV['YTDLP_JS_RUNTIME'] = 'node'
+
+      expect(Open3).to receive(:capture3) do |*args|
+        runtime_index = args.index('--js-runtimes')
+        expect(runtime_index).not_to be_nil
+        expect(args[runtime_index + 1]).to eq('node')
+        ['', '', status]
+      end
+
+      described_class.new.extract('https://youtu.be/example')
+    ensure
+      ENV['YTDLP_JS_RUNTIME'] = original
     end
   end
 

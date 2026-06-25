@@ -15,6 +15,7 @@ class YouTubeTranscriptExtractor
 
     _out, err, status = Open3.capture3(
       YTDLP,
+      '--js-runtimes', js_runtime,
       '--skip-download',
       '--write-subs',
       '--write-auto-subs',
@@ -38,10 +39,10 @@ class YouTubeTranscriptExtractor
     transcript = parse_vtt(File.read(transcript_file)).strip
     transcript.empty? ? nil : transcript
   rescue Errno::ENOENT => e
-    warn "yt-dlp transcript extraction unavailable: #{e.message}"
+    warn "yt-dlp transcript extraction unavailable: #{normalize_error(e.message)}"
     nil
   rescue => e
-    warn "yt-dlp transcript extraction failed unexpectedly: #{e.class}: #{e.message}"
+    warn "yt-dlp transcript extraction failed unexpectedly: #{e.class}: #{normalize_error(e.message)}"
     nil
   ensure
     cleanup_dir(dir)
@@ -103,7 +104,14 @@ class YouTubeTranscriptExtractor
 
     FileUtils.remove_entry(dir)
   rescue => e
-    warn "Failed to remove transcript directory #{dir}: #{e.class}: #{e.message}"
+    warn "Failed to remove transcript directory #{normalize_error(dir)}: #{e.class}: #{normalize_error(e.message)}"
+  end
+
+  def js_runtime
+    configured = ENV['YTDLP_JS_RUNTIME']&.strip
+    return configured unless configured.nil? || configured.empty?
+
+    'node'
   end
 
   def normalize_error(err)
