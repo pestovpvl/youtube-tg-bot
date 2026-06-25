@@ -275,6 +275,29 @@ RSpec.describe YouTubeDownloader do
       error = 'Some other error'
       expect(downloader.send(:failure_message, error)).to eq(error)
     end
+
+    it 'normalizes binary stderr before returning a failure message' do
+      error = "WARNING: [youtube] bad byte \xFF".b
+      result = downloader.send(:failure_message, error)
+
+      expect(result).to be_a(String)
+      expect(result.encoding).to eq(Encoding::UTF_8)
+      expect(result).to include('bad byte')
+    end
+  end
+
+  describe '#normalize_error' do
+    it 'returns a UTF-8 string for binary stderr and does not mutate the original object' do
+      error = "WARNING: [youtube] bad byte \xFF".b
+      original_encoding = error.encoding
+
+      result = downloader.send(:normalize_error, error)
+
+      expect(result).to be_a(String)
+      expect(result.encoding).to eq(Encoding::UTF_8)
+      expect(result).to include('bad byte')
+      expect(error.encoding).to eq(original_encoding)
+    end
   end
   
   describe '#entry_to_url' do
