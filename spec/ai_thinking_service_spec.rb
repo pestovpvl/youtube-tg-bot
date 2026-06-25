@@ -1,13 +1,10 @@
-require 'fileutils'
 require_relative '../ai_thinking_service'
 
 RSpec.describe AIThinkingService do
   let(:service) do
     described_class.new(
       api_key: 'test-key',
-      text_model: 'test-text-model',
-      tts_model: 'test-tts-model',
-      tts_voice: 'test-voice'
+      text_model: 'test-text-model'
     )
   end
   let(:material) do
@@ -131,32 +128,6 @@ RSpec.describe AIThinkingService do
       content = request_body['messages'].last['content']
       expect(content).to include('Why does this matter?')
       expect(content).to include('This mode only answers questions about the current material')
-    end
-  end
-
-  describe '#speech_to_file' do
-    before do
-      allow(SecureRandom).to receive(:hex).and_return('abcd')
-    end
-
-    after do
-      FileUtils.rm_f(File.join('downloads', 'tts', 'audio-abcd.mp3'))
-    end
-
-    it 'requests mp3 speech and writes the returned bytes' do
-      stub_request(:post, 'https://api.openai.com/v1/audio/speech')
-        .to_return(status: 200, body: 'MP3BYTES')
-
-      path = service.speech_to_file('hello', lang: 'en', title: nil)
-
-      expect(File.binread(path)).to eq('MP3BYTES')
-      request_body = last_request_body
-      expect(request_body).to include(
-        'model' => 'test-tts-model',
-        'voice' => 'test-voice',
-        'input' => 'hello',
-        'response_format' => 'mp3'
-      )
     end
   end
 end
