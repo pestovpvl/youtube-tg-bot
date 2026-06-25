@@ -34,10 +34,7 @@ class YouTubeDownloader
   end
 
   def download_audio_for_transcription(url)
-    files = download_audio(url, notify: false)
-    raise 'yt-dlp did not produce an audio file for transcription' if files.nil? || files.empty?
-
-    files
+    download_audio(url, notify: false)
   end
 
   def playlist_truncated?

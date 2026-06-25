@@ -118,4 +118,22 @@ RSpec.describe YouTubeContentService do
       .to raise_error(described_class::StorageUnavailable, 'Completed transcript could not be saved')
     expect(repo.find_material(material['id'])['transcription_status']).to eq('failed')
   end
+
+  it 'combines transcripts for every video in a YouTube playlist' do
+    material = create_material
+    material['source_url'] = 'https://www.youtube.com/playlist?list=PL123'
+    urls = [
+      'https://www.youtube.com/watch?v=one',
+      'https://www.youtube.com/watch?v=two'
+    ]
+    allow(downloader).to receive(:urls_from).with(material['source_url']).and_return(urls)
+    allow(extractor).to receive(:extract).with(urls[0]).and_return('First transcript')
+    allow(extractor).to receive(:extract).with(urls[1]).and_return('Second transcript')
+
+    result = service.prepare_transcript(material)
+
+    expect(result).to include("Video 1: #{urls[0]}\nFirst transcript")
+    expect(result).to include("Video 2: #{urls[1]}\nSecond transcript")
+    expect(repo.find_material(material['id'])['transcript']).to eq(result)
+  end
 end

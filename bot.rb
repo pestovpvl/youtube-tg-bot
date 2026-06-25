@@ -310,6 +310,14 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           next
         end
 
+        output_type = action == 'summary' ? 'summary' : 'thinking_card'
+        cached_output = content_repo.latest_output(material_id: material_id, output_type: output_type)
+        if cached_output && !cached_output['content_text'].to_s.strip.empty?
+          bot.api.answer_callback_query(callback_query_id: message.id)
+          TelegramUtils.send_message_with_retry(bot.api, chat_id, cached_output['content_text'], sleep_on_retry: false)
+          next
+        end
+
         bot.api.answer_callback_query(callback_query_id: message.id, text: t_lang(lang, :ai_processing), show_alert: false)
 
         unless ai_service.configured?
@@ -324,13 +332,6 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
 
         Thread.new do
           begin
-            output_type = action == 'summary' ? 'summary' : 'thinking_card'
-            cached_output = content_repo.latest_output(material_id: material_id, output_type: output_type)
-            if cached_output && !cached_output['content_text'].to_s.strip.empty?
-              TelegramUtils.send_message_with_retry(bot.api, chat_id, cached_output['content_text'], sleep_on_retry: false)
-              next
-            end
-
             if material_text(material).empty? && material['source_type'] == 'link'
               progress = lambda do |stage, details|
                 key =
@@ -369,7 +370,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           rescue YouTubeContentService::StorageUnavailable
             TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :content_storage_unavailable), sleep_on_retry: false)
           rescue YouTubeContentService::UnsupportedSource
-            TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :no_material), sleep_on_retry: false)
+            TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :unsupported_youtube_source), sleep_on_retry: false)
           rescue => e
             warn "Content action failed: #{e.class}: #{e.message}"
             TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :ai_failed), sleep_on_retry: false)

@@ -38,28 +38,16 @@ class YouTubeContentService
     end
 
     begin
-      progress&.call(:checking_subtitles, {})
-      transcript = @transcript_extractor.extract(url).to_s.strip
+      downloader = @downloader_factory.call
+      source_urls = playlist_url?(url) ? downloader.urls_from(url) : [url]
+      raise UnsupportedSource, 'YouTube playlist contains no supported videos' if source_urls.empty?
 
-      if transcript.empty?
-        raise 'OPENAI_API_KEY is not configured' unless @audio_transcription_service.configured?
-
-        progress&.call(:preparing_audio, {})
-        files = @downloader_factory.call.download_audio_for_transcription(url)
-        begin
-          transcripts = files.each_with_index.map do |path, index|
-            progress&.call(:transcribing_file, index: index + 1, total: files.size)
-            @audio_transcription_service.transcribe_file(
-              path,
-              prompt: material['title'] || url,
-              progress: ->(part, total) { progress&.call(:transcribing_part, index: part, total: total) }
-            )
-          end
-          transcript = transcripts.reject(&:empty?).join("\n\n").strip
-        ensure
-          cleanup_audio_files(files)
-        end
+      transcripts = source_urls.each_with_index.map do |source_url, index|
+        progress&.call(:processing_video, index: index + 1, total: source_urls.size)
+        text = transcript_for(source_url, material, downloader, progress)
+        source_urls.size > 1 ? "Video #{index + 1}: #{source_url}\n#{text}" : text
       end
+      transcript = transcripts.reject(&:empty?).join("\n\n").strip
 
       raise 'Transcription produced no text' if transcript.empty?
 
@@ -75,10 +63,40 @@ class YouTubeContentService
 
   private
 
+  def transcript_for(url, material, downloader, progress)
+    progress&.call(:checking_subtitles, {})
+    transcript = @transcript_extractor.extract(url).to_s.strip
+    return transcript unless transcript.empty?
+
+    raise 'OPENAI_API_KEY is not configured' unless @audio_transcription_service.configured?
+
+    progress&.call(:preparing_audio, {})
+    files = downloader.download_audio_for_transcription(url)
+    begin
+      files.each_with_index.map do |path, index|
+        progress&.call(:transcribing_file, index: index + 1, total: files.size)
+        @audio_transcription_service.transcribe_file(
+          path,
+          prompt: material['title'] || url,
+          progress: ->(part, total) { progress&.call(:transcribing_part, index: part, total: total) }
+        )
+      end.reject(&:empty?).join("\n\n").strip
+    ensure
+      cleanup_audio_files(files)
+    end
+  end
+
   def youtube_url?(url)
     uri = URI.parse(url)
     uri.is_a?(URI::HTTP) && YOUTUBE_HOSTS.include?(uri.host.to_s.downcase)
   rescue URI::InvalidURIError
+    false
+  end
+
+  def playlist_url?(url)
+    uri = URI.parse(url)
+    uri.path.to_s.include?('/playlist') || URI.decode_www_form(uri.query.to_s).any? { |key, _| key == 'list' }
+  rescue URI::InvalidURIError, ArgumentError
     false
   end
 
