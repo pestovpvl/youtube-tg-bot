@@ -6,6 +6,7 @@ require_relative 'sqlite_database_lock'
 
 class ContentRepository
   DEFAULT_DB_PATH = 'db/downloads.sqlite3'
+  DEFAULT_TRANSCRIPTION_CLAIM_TIMEOUT_SECONDS = 3600
 
   def initialize(db_path: nil)
     @db_path = db_path || ENV.fetch('DATABASE_URL', DEFAULT_DB_PATH)
@@ -87,6 +88,52 @@ class ContentRepository
   rescue SQLite3::Exception => e
     warn "ContentRepository#update_material_text failed: #{e.class}: #{e.message}"
     false
+  end
+
+  def claim_transcription(material_id)
+    timestamp = now
+    stale_before = (Time.parse(timestamp) - transcription_claim_timeout_seconds).utc.iso8601
+    @db_mutex.synchronize do
+      execute(
+        <<~SQL,
+          UPDATE materials
+          SET transcription_status = 'processing',
+              transcription_error = NULL,
+              transcription_updated_at = ?
+          WHERE id = ?
+            AND (transcript IS NULL OR TRIM(transcript) = '')
+            AND (
+              transcription_status IS NULL
+              OR transcription_status != 'processing'
+              OR transcription_updated_at IS NULL
+              OR transcription_updated_at <= ?
+            )
+        SQL
+        [timestamp, material_id, stale_before]
+      )
+      return :claimed if @db.changes == 1
+
+      row = @db.get_first_row(
+        'SELECT transcript, transcription_status FROM materials WHERE id = ? LIMIT 1',
+        [material_id]
+      )
+      return :missing unless row
+      return :completed unless row['transcript'].to_s.strip.empty?
+      return :processing if row['transcription_status'] == 'processing'
+
+      :unavailable
+    end
+  rescue SQLite3::Exception => e
+    warn "ContentRepository#claim_transcription failed: #{e.class}: #{e.message}"
+    :unavailable
+  end
+
+  def complete_transcription(material_id, transcript)
+    update_transcription_state(material_id, status: 'completed', transcript: transcript)
+  end
+
+  def fail_transcription(material_id, error)
+    update_transcription_state(material_id, status: 'failed', error: error.to_s[0, 1000])
   end
 
   def last_material(telegram_user_id:, chat_id:)
@@ -224,6 +271,42 @@ class ContentRepository
 
     execute('CREATE INDEX IF NOT EXISTS idx_materials_user_chat ON materials(telegram_user_id, chat_id, created_at)')
     execute('CREATE INDEX IF NOT EXISTS idx_material_outputs_material_type ON material_outputs(material_id, output_type, created_at)')
+    ensure_material_column!('transcription_status', 'TEXT')
+    ensure_material_column!('transcription_error', 'TEXT')
+    ensure_material_column!('transcription_updated_at', 'TEXT')
+  end
+
+  def ensure_material_column!(name, type)
+    columns = @db.table_info('materials').map { |column| column['name'] }
+    execute("ALTER TABLE materials ADD COLUMN #{name} #{type}") unless columns.include?(name)
+  end
+
+  def update_transcription_state(material_id, status:, transcript: nil, error: nil)
+    assignments = [
+      'transcription_status = ?',
+      'transcription_error = ?',
+      'transcription_updated_at = ?'
+    ]
+    binds = [status, error, now]
+    unless transcript.nil?
+      assignments << 'transcript = ?'
+      binds << transcript
+    end
+    binds << material_id
+
+    @db_mutex.synchronize do
+      execute("UPDATE materials SET #{assignments.join(', ')} WHERE id = ?", binds)
+      return @db.changes == 1
+    end
+  rescue SQLite3::Exception => e
+    warn "ContentRepository#update_transcription_state failed: #{e.class}: #{e.message}"
+    false
+  end
+
+  def transcription_claim_timeout_seconds
+    raw = ENV['TRANSCRIPTION_CLAIM_TIMEOUT_SECONDS'].to_s.strip
+    value = raw.match?(/\A\d+\z/) ? raw.to_i : DEFAULT_TRANSCRIPTION_CLAIM_TIMEOUT_SECONDS
+    [value, 60].max
   end
 
   def normalize_language(language)

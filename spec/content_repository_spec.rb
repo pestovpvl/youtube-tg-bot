@@ -80,6 +80,47 @@ RSpec.describe ContentRepository do
     expect(material['title']).to eq('New')
   end
 
+  it 'claims and completes transcription atomically' do
+    material_id = repo.create_material(telegram_user_id: 1, chat_id: 2, message_id: 1, source_type: 'link', title: 'Video', language: 'en')
+
+    expect(repo.claim_transcription(material_id)).to eq(:claimed)
+    expect(repo.claim_transcription(material_id)).to eq(:processing)
+
+    repo.complete_transcription(material_id, 'Transcript')
+    material = repo.find_material(material_id)
+    expect(material['transcription_status']).to eq('completed')
+    expect(material['transcript']).to eq('Transcript')
+    expect(repo.claim_transcription(material_id)).to eq(:completed)
+  end
+
+  it 'reclaims a stale processing transcription' do
+    original_timeout = ENV['TRANSCRIPTION_CLAIM_TIMEOUT_SECONDS']
+    ENV['TRANSCRIPTION_CLAIM_TIMEOUT_SECONDS'] = '60'
+    material_id = repo.create_material(telegram_user_id: 1, chat_id: 2, message_id: 1, source_type: 'link', title: 'Video', language: 'en')
+
+    expect(repo.claim_transcription(material_id)).to eq(:claimed)
+    repo.send(
+      :execute,
+      "UPDATE materials SET transcription_updated_at = ? WHERE id = ?",
+      [(Time.now.utc - 120).iso8601, material_id]
+    )
+
+    expect(repo.claim_transcription(material_id)).to eq(:claimed)
+  ensure
+    ENV['TRANSCRIPTION_CLAIM_TIMEOUT_SECONDS'] = original_timeout
+  end
+
+  it 'does not reclaim a recent processing transcription' do
+    original_timeout = ENV['TRANSCRIPTION_CLAIM_TIMEOUT_SECONDS']
+    ENV['TRANSCRIPTION_CLAIM_TIMEOUT_SECONDS'] = '60'
+    material_id = repo.create_material(telegram_user_id: 1, chat_id: 2, message_id: 1, source_type: 'link', title: 'Video', language: 'en')
+
+    expect(repo.claim_transcription(material_id)).to eq(:claimed)
+    expect(repo.claim_transcription(material_id)).to eq(:processing)
+  ensure
+    ENV['TRANSCRIPTION_CLAIM_TIMEOUT_SECONDS'] = original_timeout
+  end
+
   it 'stores user language settings' do
     repo.set_language(telegram_user_id: 123, language: 'ru')
 
