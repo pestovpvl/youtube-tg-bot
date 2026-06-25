@@ -72,6 +72,17 @@ RSpec.describe AudioTranscriptionService do
     end
   end
 
+  describe '#safe_text' do
+    it 'preserves valid UTF-8 bytes tagged as ASCII-8BIT' do
+      value = "résumé €".dup.force_encoding(Encoding::ASCII_8BIT)
+
+      result = service.send(:safe_text, value)
+
+      expect(result).to eq('résumé €')
+      expect(result.encoding).to eq(Encoding::UTF_8)
+    end
+  end
+
   describe '#transcribe_file' do
     it 'reports each prepared part before transcription' do
       path = File.join(Dir.tmpdir, 'source.mp3')
