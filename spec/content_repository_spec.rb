@@ -80,6 +80,18 @@ RSpec.describe ContentRepository do
     expect(material['title']).to eq('New')
   end
 
+  it 'claims and completes transcription atomically' do
+    material_id = repo.create_material(telegram_user_id: 1, chat_id: 2, message_id: 1, source_type: 'link', title: 'Video', language: 'en')
+
+    expect(repo.claim_transcription(material_id)).to be(true)
+    expect(repo.claim_transcription(material_id)).to be(false)
+
+    repo.complete_transcription(material_id, 'Transcript')
+    material = repo.find_material(material_id)
+    expect(material['transcription_status']).to eq('completed')
+    expect(material['transcript']).to eq('Transcript')
+  end
+
   it 'stores user language settings' do
     repo.set_language(telegram_user_id: 123, language: 'ru')
 

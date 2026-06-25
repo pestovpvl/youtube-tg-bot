@@ -13,7 +13,7 @@ A simple Telegram bot that takes a YouTube video or playlist link and returns MP
 - Sends MP3 files directly via Telegram.
 - Cleans up temporary files after sending.
 - Multi-language responses (English and Russian, auto-detected from Telegram `language_code`).
-- Stores text/link/uploaded media materials and offers AI actions: text-to-speech audio, summary, thinking card, and allowlisted `/ask` questions about the last material.
+- Stores text/link/uploaded media materials and offers AI actions: summary, thinking card, and allowlisted `/ask` questions about the last material.
 
 ## Requirements
 - Ruby 3.x
@@ -59,15 +59,11 @@ TELEGRAM_CONNECTION_OPEN_TIMEOUT – Telegram API connection open timeout in sec
 
 DATABASE_URL – optional SQLite file path for download history and diagnostics (default: `db/downloads.sqlite3`).
 
-OPENAI_API_KEY – optional OpenAI API key. Required for AI summary, thinking card, `/ask`, and text-to-speech audio actions.
+OPENAI_API_KEY – optional OpenAI API key. Required for AI summary, thinking card, `/ask`, and transcription fallback.
 
 OPENAI_TEXT_MODEL – OpenAI model for text reasoning responses (default: `gpt-4o-mini`).
 
 OPENAI_TRANSCRIBE_MODEL – OpenAI model for speech-to-text fallback when YouTube subtitles are unavailable (default: `gpt-4o-transcribe`).
-
-OPENAI_TTS_MODEL – OpenAI text-to-speech model (default: `gpt-4o-mini-tts`).
-
-OPENAI_TTS_VOICE – OpenAI text-to-speech voice (default: `alloy`).
 
 ALLOWED_AI_USER_IDS – comma-separated Telegram user IDs allowed to use all AI/content features: text materials, AI buttons, `/ask`, and `/question`.
 
@@ -76,6 +72,8 @@ TELEGRAM_FILE_DOWNLOAD_TIMEOUT – Telegram file download read timeout in second
 TELEGRAM_FILE_DOWNLOAD_OPEN_TIMEOUT – Telegram file download connection open timeout in seconds for uploaded media (default: `20`).
 
 AI_MAX_CONTEXT_CHARS – max material context sent to the text model (default: `18000`).
+
+AI_ANALYSIS_CHUNK_CHARS – chunk size used to analyze long transcripts before final synthesis (default: `16000`).
 
 YTDLP_TRANSCRIPT_LANGS – subtitle languages to try for YouTube transcripts before summary/thinking actions (default: `ru,en.*`).
 
@@ -91,14 +89,15 @@ MAX_CONCURRENT_AI_JOBS – max concurrent AI/content jobs across the process (de
 
 The bot now stores processed materials in SQLite:
 - YouTube links are saved after a request is accepted.
-- For YouTube links, the bot tries to extract manual or auto subtitles with `yt-dlp` and saves them as the material transcript.
-- If subtitles are not available and `OPENAI_API_KEY` is configured, the bot falls back to OpenAI transcription: it compresses audio to MP3, removes silence, splits it into parts, transcribes each part, and stores the combined transcript.
+- YouTube transcription is lazy: it starts only when an allowed user presses `Summary` or `Thinking card`.
+- The bot first tries manual or automatic YouTube subtitles. If they are unavailable, it downloads temporary audio, compresses it, removes silence, splits oversized audio into parts, transcribes every part, and stores the combined transcript.
+- A stored transcript and generated summary/thinking card are reused on repeated button presses.
+- Long transcripts are analyzed in chunks and reduced into a final result instead of being truncated.
 - Uploaded Telegram voice, audio, video, and audio/video document messages from allowlisted users are downloaded, transcribed with OpenAI, saved as materials, and then get the same AI action buttons.
 - Plain text and forwarded text are saved as materials.
 - User language can be set with `/language en` or `/language ru`.
 
 After a material is saved, the bot shows buttons:
-- `Make audio` / `Сделать аудио`
 - `Summary` / `Саммари`
 - `Thinking card` / `Карточка мышления`
 - `Ask a question` / `Задать вопрос`
@@ -119,7 +118,7 @@ The bot stores lightweight download diagnostics in SQLite. It records:
 
 The bot does not persist the full raw Telegram message body.
 
-Content materials are stored separately in the same SQLite database when content-thinking features are used. Text materials keep the submitted text so summary, thinking-card, `/ask`, and TTS actions can reuse it.
+Content materials are stored separately in the same SQLite database when content-thinking features are used. Text materials keep the submitted text so summary, thinking-card, and `/ask` actions can reuse it.
 
 ## Manual AI Test Scenarios
 
