@@ -13,6 +13,6 @@
   4. Classify each new comment as `fix`, `minor/no action`, `reject with reason`, or `needs user decision`. Do not apply suggestions blindly.
   5. For valid fixes, update the code, add regression tests, run the required test and Docker validation commands, and do not push while tests are failing.
   6. Commit the focused fixes, push the feature branch, request another Copilot review through the reviewer API, and verify that `Copilot` appears in the requested-reviewers response.
-  7. Repeat until there are no new comments, only minor/no-action comments remain, remaining comments are rejected with a documented technical reason, user input is required, or five fix/re-review iterations have completed.
+  7. Repeat until there are no new comments, only minor/no-action comments remain, remaining comments are rejected with a documented technical reason, user input is required, or ten fix/re-review iterations have completed.
   8. Never merge automatically. Report applied fixes, intentionally skipped suggestions, validation results, and the final stopping condition.
 - Do not change unrelated files or revert user changes unless explicitly asked.
