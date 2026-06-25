@@ -1,5 +1,6 @@
 require 'fileutils'
 require 'uri'
+require_relative 'safe_text_helper'
 
 class YouTubeContentService
   class AlreadyProcessing < StandardError; end
@@ -59,7 +60,7 @@ class YouTubeContentService
       end
       transcript
     rescue => e
-      @content_repo.fail_transcription(material_id, e.message)
+      @content_repo.fail_transcription(material_id, safe_text(e.message))
       raise
     end
   end
@@ -111,7 +112,11 @@ class YouTubeContentService
 
       FileUtils.remove_entry(dir)
     rescue => e
-      warn "Failed to remove transcription audio directory #{dir}: #{e.class}: #{e.message}"
+      warn "Failed to remove transcription audio directory #{safe_text(dir)}: #{e.class}: #{safe_text(e.message)}"
     end
+  end
+
+  def safe_text(value)
+    SafeTextHelper.safe_text(value)
   end
 end

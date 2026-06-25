@@ -240,4 +240,13 @@ RSpec.describe YouTubeContentService do
       [:transcribing_part, { index: 1, total: 2 }]
     )
   end
+
+  it 'normalizes safe text for binary values' do
+    value = "résumé €".dup.force_encoding(Encoding::ASCII_8BIT)
+
+    result = service.send(:safe_text, value)
+
+    expect(result).to eq('résumé €')
+    expect(result.encoding).to eq(Encoding::UTF_8)
+  end
 end

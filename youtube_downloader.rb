@@ -2,6 +2,7 @@ require 'open3'
 require 'json'
 require 'securerandom'
 require 'fileutils'
+require_relative 'safe_text_helper'
 
 class YouTubeDownloader
   def initialize(bot, chat_id)
@@ -252,20 +253,7 @@ class YouTubeDownloader
   end
 
   def normalize_error(err)
-    value = err.to_s
-    return value if value.encoding == Encoding::UTF_8 && value.valid_encoding?
-
-    candidate = value.dup
-    if candidate.encoding == Encoding::ASCII_8BIT || candidate.encoding == Encoding::BINARY
-      candidate.force_encoding(Encoding::UTF_8)
-      return candidate if candidate.valid_encoding?
-
-      return candidate.scrub('?')
-    end
-
-    candidate.encode(Encoding::UTF_8, invalid: :replace, undef: :replace, replace: '?')
-  rescue Encoding::UndefinedConversionError, Encoding::InvalidByteSequenceError
-    candidate.force_encoding(Encoding::UTF_8).scrub('?')
+    SafeTextHelper.safe_text(err)
   end
 
   def tmp_dir
