@@ -84,6 +84,32 @@ RSpec.describe AIThinkingService do
       expect(request_body['messages'].last['content']).to include('Main idea')
     end
 
+    it 'normalizes binary-tagged material fields before building the prompt' do
+      binary_material = material.merge(
+        'title' => "Résumé".dup.force_encoding(Encoding::ASCII_8BIT),
+        'transcript' => "Привет из видео".dup.force_encoding(Encoding::ASCII_8BIT)
+      )
+      binary_outputs = [
+        {
+          'output_type' => "summary".b,
+          'content_text' => "Прошлый вывод".dup.force_encoding(Encoding::ASCII_8BIT)
+        }
+      ]
+      stub_request(:post, 'https://api.openai.com/v1/chat/completions')
+        .to_return(
+          status: 200,
+          headers: { 'Content-Type' => 'application/json' },
+          body: { choices: [{ message: { content: 'Summary text' } }] }.to_json
+        )
+
+      expect { service.summarize(binary_material, lang: 'en', outputs: binary_outputs) }
+        .not_to raise_error
+
+      prompt = last_request_body.dig('messages', 1, 'content')
+      expect(prompt.encoding).to eq(Encoding::UTF_8)
+      expect(prompt).to include('Résumé', 'Привет из видео', 'Прошлый вывод')
+    end
+
     it 'uses the default context limit when AI_MAX_CONTEXT_CHARS is invalid' do
       original = ENV['AI_MAX_CONTEXT_CHARS']
       ENV['AI_MAX_CONTEXT_CHARS'] = 'abc'
