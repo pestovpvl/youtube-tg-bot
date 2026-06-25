@@ -183,6 +183,40 @@ RSpec.describe YouTubeContentService do
     expect(result).to include('First', 'Second')
   end
 
+  it 'omits playlist headers for videos with empty transcripts' do
+    material = create_material
+    material['source_url'] = 'https://www.youtube.com/playlist?list=PL123'
+    urls = [
+      'https://www.youtube.com/watch?v=empty',
+      'https://www.youtube.com/watch?v=content'
+    ]
+    allow(downloader).to receive(:urls_from).with(material['source_url']).and_return(urls)
+    allow(extractor).to receive(:extract).with(urls[0]).and_return(' ')
+    allow(extractor).to receive(:extract).with(urls[1]).and_return('Useful transcript')
+    allow(downloader).to receive(:download_audio_for_transcription).with(urls[0]).and_return([])
+
+    result = service.prepare_transcript(material)
+
+    expect(result).not_to include(urls[0])
+    expect(result).to include("Video 2: #{urls[1]}\nUseful transcript")
+  end
+
+  it 'rejects a playlist when every video transcript is empty' do
+    material = create_material
+    material['source_url'] = 'https://www.youtube.com/playlist?list=PL123'
+    urls = [
+      'https://www.youtube.com/watch?v=empty-one',
+      'https://www.youtube.com/watch?v=empty-two'
+    ]
+    allow(downloader).to receive(:urls_from).with(material['source_url']).and_return(urls)
+    allow(extractor).to receive(:extract).and_return(nil)
+    allow(downloader).to receive(:download_audio_for_transcription).and_return([])
+
+    expect { service.prepare_transcript(material) }
+      .to raise_error('Transcription produced no text')
+    expect(repo.find_material(material['id'])['transcription_status']).to eq('failed')
+  end
+
   it 'passes progress details as a positional hash on Ruby 3' do
     material = create_material
     audio_dir = File.join(tmp_dir, 'progress-audio')
