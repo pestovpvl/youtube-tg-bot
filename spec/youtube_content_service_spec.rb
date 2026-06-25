@@ -155,4 +155,31 @@ RSpec.describe YouTubeContentService do
     expect(result).to include("Video 2: #{urls[1]}\nSecond transcript")
     expect(repo.find_material(material['id'])['transcript']).to eq(result)
   end
+
+  it 'uses each video URL as the transcription prompt for playlists' do
+    material = create_material
+    material['source_url'] = 'https://www.youtube.com/playlist?list=PL123'
+    urls = [
+      'https://www.youtube.com/watch?v=one',
+      'https://www.youtube.com/watch?v=two'
+    ]
+    audio_paths = urls.each_index.map do |index|
+      dir = File.join(tmp_dir, "playlist-audio-#{index}")
+      FileUtils.mkdir_p(dir)
+      path = File.join(dir, 'video.mp3')
+      File.binwrite(path, 'audio')
+      path
+    end
+
+    allow(downloader).to receive(:urls_from).with(material['source_url']).and_return(urls)
+    allow(extractor).to receive(:extract).and_return(nil)
+    allow(downloader).to receive(:download_audio_for_transcription).with(urls[0]).and_return([audio_paths[0]])
+    allow(downloader).to receive(:download_audio_for_transcription).with(urls[1]).and_return([audio_paths[1]])
+    expect(transcriber).to receive(:transcribe_file).with(audio_paths[0], prompt: urls[0], progress: kind_of(Proc)).and_return('First')
+    expect(transcriber).to receive(:transcribe_file).with(audio_paths[1], prompt: urls[1], progress: kind_of(Proc)).and_return('Second')
+
+    result = service.prepare_transcript(material)
+
+    expect(result).to include('First', 'Second')
+  end
 end

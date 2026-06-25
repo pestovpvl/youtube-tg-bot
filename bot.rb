@@ -310,6 +310,11 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           next
         end
 
+        unless %w[summary thinking].include?(action)
+          bot.api.answer_callback_query(callback_query_id: message.id)
+          next
+        end
+
         output_type = action == 'summary' ? 'summary' : 'thinking_card'
         cached_output = content_repo.latest_output(material_id: material_id, output_type: output_type)
         if cached_output && !cached_output['content_text'].to_s.strip.empty?
