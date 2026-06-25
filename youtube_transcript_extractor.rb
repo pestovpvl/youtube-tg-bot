@@ -25,6 +25,7 @@ class YouTubeTranscriptExtractor
     )
 
     unless status.success?
+      err = normalize_error(err)
       warn "yt-dlp transcript extraction failed: #{err}"
       return nil
     end
@@ -102,5 +103,22 @@ class YouTubeTranscriptExtractor
     FileUtils.remove_entry(dir)
   rescue => e
     warn "Failed to remove transcript directory #{dir}: #{e.class}: #{e.message}"
+  end
+
+  def normalize_error(err)
+    value = err.to_s
+    return value if value.encoding == Encoding::UTF_8 && value.valid_encoding?
+
+    candidate = value.dup
+    if candidate.encoding == Encoding::ASCII_8BIT || candidate.encoding == Encoding::BINARY
+      candidate.force_encoding(Encoding::UTF_8)
+      return candidate if candidate.valid_encoding?
+
+      return candidate.scrub('?')
+    end
+
+    candidate.encode(Encoding::UTF_8, invalid: :replace, undef: :replace, replace: '?')
+  rescue Encoding::UndefinedConversionError, Encoding::InvalidByteSequenceError
+    candidate.force_encoding(Encoding::UTF_8).scrub('?')
   end
 end

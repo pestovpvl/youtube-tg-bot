@@ -13,6 +13,21 @@ RSpec.describe YouTubeTranscriptExtractor do
 
       expect(described_class.new.extract('https://youtu.be/example')).to be_nil
     end
+
+    it 'normalizes binary stderr before logging extraction failures' do
+      status = instance_double(Process::Status, success?: false)
+      error = "WARNING: [youtube] résumé \xFF".b
+      allow(Open3).to receive(:capture3).and_return(['', error, status])
+      allow_any_instance_of(described_class).to receive(:cleanup_dir)
+
+      extractor = described_class.new
+      expect(extractor).to receive(:warn) do |message|
+        expect(message).to include('résumé')
+        expect(message.encoding).to eq(Encoding::UTF_8)
+      end
+
+      expect(extractor.extract('https://youtu.be/example')).to be_nil
+    end
   end
 
   describe '#parse_vtt' do
@@ -58,6 +73,17 @@ RSpec.describe YouTubeTranscriptExtractor do
       allow(FileUtils).to receive(:remove_entry).with('/tmp/transcript').and_raise(StandardError, 'busy')
 
       expect { described_class.new.send(:cleanup_dir, '/tmp/transcript') }.not_to raise_error
+    end
+  end
+
+  describe '#normalize_error' do
+    it 'preserves valid UTF-8 bytes tagged as ASCII-8BIT' do
+      error = "WARNING: [youtube] résumé €".dup.force_encoding(Encoding::ASCII_8BIT)
+
+      result = described_class.new.send(:normalize_error, error)
+
+      expect(result).to eq("WARNING: [youtube] résumé €")
+      expect(result.encoding).to eq(Encoding::UTF_8)
     end
   end
 end
