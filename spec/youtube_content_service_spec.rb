@@ -182,4 +182,28 @@ RSpec.describe YouTubeContentService do
 
     expect(result).to include('First', 'Second')
   end
+
+  it 'passes progress details as a positional hash on Ruby 3' do
+    material = create_material
+    audio_dir = File.join(tmp_dir, 'progress-audio')
+    audio_path = File.join(audio_dir, 'video.mp3')
+    FileUtils.mkdir_p(audio_dir)
+    File.binwrite(audio_path, 'audio')
+    events = []
+    progress = ->(stage, details) { events << [stage, details] }
+
+    allow(extractor).to receive(:extract).and_return(nil)
+    allow(downloader).to receive(:download_audio_for_transcription).and_return([audio_path])
+    allow(transcriber).to receive(:transcribe_file) do |progress: nil, **|
+      progress.call(1, 2)
+      'Transcript'
+    end
+
+    expect { service.prepare_transcript(material, progress: progress) }.not_to raise_error
+    expect(events).to include(
+      [:processing_video, { index: 1, total: 1 }],
+      [:transcribing_file, { index: 1, total: 1 }],
+      [:transcribing_part, { index: 1, total: 2 }]
+    )
+  end
 end

@@ -43,7 +43,7 @@ class YouTubeContentService
       raise UnsupportedSource, 'YouTube playlist contains no supported videos' if source_urls.empty?
 
       transcripts = source_urls.each_with_index.map do |source_url, index|
-        progress&.call(:processing_video, index: index + 1, total: source_urls.size)
+        progress&.call(:processing_video, { index: index + 1, total: source_urls.size })
         prompt = source_urls.size > 1 ? source_url : material['title']
         text = transcript_for(source_url, prompt, downloader, progress)
         source_urls.size > 1 ? "Video #{index + 1}: #{source_url}\n#{text}" : text
@@ -77,11 +77,11 @@ class YouTubeContentService
       prompt = prompt_value.to_s.strip
       prompt = url if prompt.empty?
       files.each_with_index.map do |path, index|
-        progress&.call(:transcribing_file, index: index + 1, total: files.size)
+        progress&.call(:transcribing_file, { index: index + 1, total: files.size })
         @audio_transcription_service.transcribe_file(
           path,
           prompt: prompt,
-          progress: ->(part, total) { progress&.call(:transcribing_part, index: part, total: total) }
+          progress: ->(part, total) { progress&.call(:transcribing_part, { index: part, total: total }) }
         )
       end.reject(&:empty?).join("\n\n").strip
     ensure
