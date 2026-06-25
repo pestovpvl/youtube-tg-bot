@@ -108,4 +108,14 @@ RSpec.describe YouTubeContentService do
 
     expect(service.prepare_transcript(material)).to eq('Concurrent transcript')
   end
+
+  it 'raises a storage error when the completed transcript cannot be persisted' do
+    material = create_material
+    allow(extractor).to receive(:extract).and_return('Transcript')
+    allow(repo).to receive(:complete_transcription).with(material['id'], 'Transcript').and_return(false)
+
+    expect { service.prepare_transcript(material) }
+      .to raise_error(described_class::StorageUnavailable, 'Completed transcript could not be saved')
+    expect(repo.find_material(material['id'])['transcription_status']).to eq('failed')
+  end
 end

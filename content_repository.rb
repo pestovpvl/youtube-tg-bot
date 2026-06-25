@@ -6,6 +6,7 @@ require_relative 'sqlite_database_lock'
 
 class ContentRepository
   DEFAULT_DB_PATH = 'db/downloads.sqlite3'
+  DEFAULT_TRANSCRIPTION_CLAIM_TIMEOUT_SECONDS = 3600
 
   def initialize(db_path: nil)
     @db_path = db_path || ENV.fetch('DATABASE_URL', DEFAULT_DB_PATH)
@@ -91,6 +92,7 @@ class ContentRepository
 
   def claim_transcription(material_id)
     timestamp = now
+    stale_before = (Time.parse(timestamp) - transcription_claim_timeout_seconds).utc.iso8601
     @db_mutex.synchronize do
       execute(
         <<~SQL,
@@ -100,9 +102,14 @@ class ContentRepository
               transcription_updated_at = ?
           WHERE id = ?
             AND (transcript IS NULL OR TRIM(transcript) = '')
-            AND (transcription_status IS NULL OR transcription_status != 'processing')
+            AND (
+              transcription_status IS NULL
+              OR transcription_status != 'processing'
+              OR transcription_updated_at IS NULL
+              OR transcription_updated_at <= ?
+            )
         SQL
-        [timestamp, material_id]
+        [timestamp, material_id, stale_before]
       )
       return :claimed if @db.changes == 1
 
@@ -289,11 +296,17 @@ class ContentRepository
 
     @db_mutex.synchronize do
       execute("UPDATE materials SET #{assignments.join(', ')} WHERE id = ?", binds)
+      return @db.changes == 1
     end
-    true
   rescue SQLite3::Exception => e
     warn "ContentRepository#update_transcription_state failed: #{e.class}: #{e.message}"
     false
+  end
+
+  def transcription_claim_timeout_seconds
+    raw = ENV['TRANSCRIPTION_CLAIM_TIMEOUT_SECONDS'].to_s.strip
+    value = raw.match?(/\A\d+\z/) ? raw.to_i : DEFAULT_TRANSCRIPTION_CLAIM_TIMEOUT_SECONDS
+    [value, 60].max
   end
 
   def normalize_language(language)

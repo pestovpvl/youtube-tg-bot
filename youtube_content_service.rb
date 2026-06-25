@@ -63,7 +63,9 @@ class YouTubeContentService
 
       raise 'Transcription produced no text' if transcript.empty?
 
-      @content_repo.complete_transcription(material_id, transcript)
+      unless @content_repo.complete_transcription(material_id, transcript)
+        raise StorageUnavailable, 'Completed transcript could not be saved'
+      end
       transcript
     rescue => e
       @content_repo.fail_transcription(material_id, e.message)
