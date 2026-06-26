@@ -59,9 +59,13 @@ TELEGRAM_CONNECTION_OPEN_TIMEOUT – Telegram API connection open timeout in sec
 
 DATABASE_URL – optional SQLite file path for download history and diagnostics (default: `db/downloads.sqlite3`).
 
-OPENAI_API_KEY – optional OpenAI API key. Required for AI summary, thinking card, `/ask`, and transcription fallback.
+OPENAI_API_KEY – optional OpenAI API key. Required for AI summary, thinking card, `/ask`, text-to-audio, and transcription fallback.
 
 OPENAI_TEXT_MODEL – OpenAI model for text reasoning responses (default: `gpt-4o-mini`).
+
+OPENAI_TTS_MODEL – OpenAI model for text-to-speech responses (default: `gpt-4o-mini-tts`).
+
+OPENAI_TTS_VOICE – OpenAI voice for text-to-speech responses (default: `alloy`).
 
 OPENAI_TRANSCRIBE_MODEL – OpenAI model for speech-to-text fallback when YouTube subtitles are unavailable (default: `gpt-4o-transcribe`).
 
@@ -104,6 +108,7 @@ The bot now stores processed materials in SQLite:
 - User language can be set with `/language en` or `/language ru`.
 
 After a material is saved, the bot shows buttons:
+- `Make audio` / `Сделать аудио`
 - `Summary` / `Саммари`
 - `Thinking card` / `Карточка мышления`
 - `Ask a question` / `Задать вопрос`

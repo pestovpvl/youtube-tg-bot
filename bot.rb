@@ -112,11 +112,29 @@ def material_text(material)
     material && material['cleaned_text'],
     material && material['transcript'],
     material && material['original_text']
-  ].find { |value| value && !value.to_s.strip.empty? }.to_s
+  ].map { |value| SafeTextHelper.safe_text(value) }
+   .find { |value| !value.strip.empty? }
+   .to_s
+end
+
+def material_title(material)
+  title = SafeTextHelper.safe_text(material && material['title']).strip
+  title.empty? ? "material-#{material && material['id']}" : title
+end
+
+def estimate_minutes(text)
+  words = text.to_s.split(/\s+/).reject(&:empty?).size
+  [[(words / 150.0).ceil, 1].max, 999].min
 end
 
 def material_markup(material_id, lang)
   kb = [
+    [
+      Telegram::Bot::Types::InlineKeyboardButton.new(
+        text: t_lang(lang, :make_audio_button),
+        callback_data: "content:audio:#{material_id}"
+      )
+    ],
     [
       Telegram::Bot::Types::InlineKeyboardButton.new(
         text: t_lang(lang, :summary_button),
@@ -312,13 +330,18 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           next
         end
 
-        unless %w[summary thinking].include?(action)
+        unless %w[summary thinking audio].include?(action)
           bot.api.answer_callback_query(callback_query_id: message.id)
           next
         end
 
-        output_type = action == 'summary' ? 'summary' : 'thinking_card'
-        cached_output = content_repo.latest_output(material_id: material_id, output_type: output_type)
+        output_type =
+          case action
+          when 'summary' then 'summary'
+          when 'thinking' then 'thinking_card'
+          else 'audio'
+          end
+        cached_output = action == 'audio' ? nil : content_repo.latest_output(material_id: material_id, output_type: output_type)
         if cached_output && !cached_output['content_text'].to_s.strip.empty?
           bot.api.answer_callback_query(callback_query_id: message.id)
           TelegramUtils.send_message_with_retry(bot.api, chat_id, cached_output['content_text'], sleep_on_retry: false)
@@ -367,6 +390,39 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
               text = ai_service.thinking_card(material, lang: lang, outputs: recent_outputs(content_repo, material_id))
               content_repo.create_output(material_id: material_id, output_type: 'thinking_card', content_text: text)
               TelegramUtils.send_message_with_retry(bot.api, chat_id, text, sleep_on_retry: false)
+            when 'audio'
+              source_text = material_text(material)
+              if source_text.empty?
+                TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :no_material), sleep_on_retry: false)
+                next
+              end
+
+              title = material_title(material)
+              tts_text = ai_service.tts_input(source_text)
+              audio_path = ai_service.speech_to_file(tts_text, title: title)
+              prepared_files = []
+              begin
+                prepared_files = FileWorker.new(audio_path, bot, chat_id, message.message).process
+                messenger = Messenger.new
+                sent_audio = false
+                prepared_files.each do |prepared_file|
+                  sent_audio ||= !!messenger.send_audio(bot.api, chat_id, prepared_file, message.message, title: title)
+                end
+                raise 'Generated audio could not be delivered' unless sent_audio
+              ensure
+                FileUtils.rm_f(([audio_path] + prepared_files).compact)
+              end
+              TelegramUtils.send_message_with_retry(
+                bot.api,
+                chat_id,
+                t_lang(
+                  lang,
+                  tts_text.length < SafeTextHelper.safe_text(source_text).strip.length ? :audio_done_truncated : :audio_done,
+                  title,
+                  estimate_minutes(tts_text)
+                ),
+                sleep_on_retry: false
+              )
             end
           rescue YouTubeContentService::AlreadyProcessing
             TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :transcription_in_progress), sleep_on_retry: false)
