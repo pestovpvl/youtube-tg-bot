@@ -21,6 +21,23 @@ RSpec.describe Messenger do
     messenger.send_audio(api, 42, path, message)
   end
 
+  it 'uses an explicit title when sending audio' do
+    messenger = described_class.new
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'generated-random.mp3')
+      File.write(path, 'data')
+
+      allow(File).to receive(:size).with(path).and_return(123)
+      expect(api).to receive(:send_audio).with(
+        chat_id: 42,
+        audio: instance_of(Faraday::UploadIO),
+        title: 'Material title'
+      )
+
+      messenger.send_audio(api, 42, path, message, title: 'Material title')
+    end
+  end
+
   it 'logs size when Telegram response error occurs' do
     messenger = described_class.new
     Dir.mktmpdir do |dir|
@@ -49,5 +66,16 @@ RSpec.describe Messenger do
 
       messenger.send_audio(api, 100, path, message)
     end
+  end
+
+  it 'does not mask errors raised while reading file size' do
+    messenger = described_class.new
+    path = '/tmp/missing.mp3'
+
+    allow(File).to receive(:size).with(path).and_raise(Errno::ENOENT, 'missing')
+    expect(messenger).to receive(:warn).with(/Send failed:.*size=unknown/)
+    expect(messenger).to receive(:send_as_document).with(api, 101, path, 'missing', message).and_return(true)
+
+    messenger.send_audio(api, 101, path, message)
   end
 end

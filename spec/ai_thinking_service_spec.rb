@@ -1,10 +1,13 @@
+require 'fileutils'
 require_relative '../ai_thinking_service'
 
 RSpec.describe AIThinkingService do
   let(:service) do
     described_class.new(
       api_key: 'test-key',
-      text_model: 'test-text-model'
+      text_model: 'test-text-model',
+      tts_model: 'test-tts-model',
+      tts_voice: 'verse'
     )
   end
   let(:material) do
@@ -207,6 +210,59 @@ RSpec.describe AIThinkingService do
       content = request_body['messages'].last['content']
       expect(content).to include('Why does this matter?')
       expect(content).to include('This mode only answers questions about the current material')
+    end
+  end
+
+  describe '#speech_to_file' do
+    it 'converts text to an mp3 file using the configured TTS model and voice' do
+      stub = stub_request(:post, 'https://api.openai.com/v1/audio/speech')
+             .to_return(status: 200, body: "MP3DATA\xFF".b)
+
+      path = service.speech_to_file('Read this text aloud', title: 'My Material')
+
+      expect(path).to match(%r{\Adownloads/tts/My-Material-[0-9a-f]+\.mp3\z})
+      expect(File.binread(path)).to eq("MP3DATA\xFF".b)
+      expect(stub).to have_been_requested
+      request_body = last_request_body
+      expect(request_body['model']).to eq('test-tts-model')
+      expect(request_body['voice']).to eq('verse')
+      expect(request_body['input']).to eq('Read this text aloud')
+      expect(request_body['response_format']).to eq('mp3')
+    ensure
+      FileUtils.rm_f(path) if path
+    end
+
+    it 'raises when text is blank' do
+      expect { service.speech_to_file('   ') }
+        .to raise_error('No text is available for text-to-speech')
+    end
+
+    it 'raises a concise error when OpenAI TTS returns an error' do
+      stub_request(:post, 'https://api.openai.com/v1/audio/speech')
+        .to_return(status: 400, body: 'bad request')
+
+      expect { service.speech_to_file('hello') }
+        .to raise_error(/OpenAI TTS failed: 400 bad request/)
+    end
+
+    it 'normalizes binary TTS error bodies before raising' do
+      stub_request(:post, 'https://api.openai.com/v1/audio/speech')
+        .to_return(status: 400, body: "bad \xFF".b)
+
+      expect { service.speech_to_file('hello') }
+        .to raise_error do |error|
+          expect(error.message.encoding).to eq(Encoding::UTF_8)
+          expect(error.message).to include('OpenAI TTS failed: 400 bad')
+        end
+    end
+
+    it 'exposes the exact text prefix sent to text-to-speech' do
+      long_text = "#{'a' * AIThinkingService::MAX_TTS_INPUT_CHARS}tail"
+
+      input = service.tts_input(long_text)
+
+      expect(input.length).to eq(AIThinkingService::MAX_TTS_INPUT_CHARS)
+      expect(input).not_to include('tail')
     end
   end
 end

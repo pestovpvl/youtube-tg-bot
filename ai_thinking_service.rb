@@ -1,17 +1,29 @@
 require 'digest'
 require 'faraday'
+require 'fileutils'
 require 'json'
+require 'securerandom'
 require_relative 'safe_text_helper'
 
 class AIThinkingService
   DEFAULT_TEXT_MODEL = 'gpt-4o-mini'
+  DEFAULT_TTS_MODEL = 'gpt-4o-mini-tts'
+  DEFAULT_TTS_VOICE = 'alloy'
+  MAX_TTS_INPUT_CHARS = 12_000
   DEFAULT_MAX_CONTEXT_CHARS = 18_000
   MAX_REDUCTION_DEPTH = 3
   MIN_CONTEXT_CHARS = 1_000
 
-  def initialize(api_key: ENV['OPENAI_API_KEY'], text_model: ENV['OPENAI_TEXT_MODEL'])
+  def initialize(
+    api_key: ENV['OPENAI_API_KEY'],
+    text_model: ENV['OPENAI_TEXT_MODEL'],
+    tts_model: ENV['OPENAI_TTS_MODEL'],
+    tts_voice: ENV['OPENAI_TTS_VOICE']
+  )
     @api_key = api_key.to_s.strip
     @text_model = present_or_default(text_model, DEFAULT_TEXT_MODEL)
+    @tts_model = present_or_default(tts_model, DEFAULT_TTS_MODEL)
+    @tts_voice = present_or_default(tts_voice, DEFAULT_TTS_VOICE)
   end
 
   def configured?
@@ -58,6 +70,38 @@ class AIThinkingService
       PROMPT
       material
     )
+  end
+
+  def tts_input(text)
+    safe_text(text).strip[0, MAX_TTS_INPUT_CHARS]
+  end
+
+  def speech_to_file(text, title: nil)
+    raise 'OPENAI_API_KEY is not configured' unless configured?
+
+    input = tts_input(text)
+    raise 'No text is available for text-to-speech' if input.empty?
+
+    response = connection.post('/v1/audio/speech') do |request|
+      request.headers['Content-Type'] = 'application/json'
+      request.body = JSON.generate(
+        model: @tts_model,
+        voice: @tts_voice,
+        input: input,
+        response_format: 'mp3'
+      )
+    end
+
+    unless response.success?
+      raise "OpenAI TTS failed: #{response.status} #{safe_text(response.body)[0, 500]}"
+    end
+
+    dir = File.join('downloads', 'tts')
+    FileUtils.mkdir_p(dir)
+    basename = safe_filename(title || 'audio')
+    path = File.join(dir, "#{basename}-#{SecureRandom.hex(4)}.mp3")
+    File.binwrite(path, response.body)
+    path
   end
 
   private
@@ -245,6 +289,11 @@ class AIThinkingService
   def safety_identifier(material)
     raw = material['telegram_user_id'] || material[:telegram_user_id] || 'unknown'
     Digest::SHA256.hexdigest("telegram:#{raw}")
+  end
+
+  def safe_filename(value)
+    normalized = safe_text(value).gsub(/[^0-9A-Za-z._-]+/, '-').gsub(/\A-+|-+\z/, '')
+    normalized.empty? ? 'audio' : normalized[0, 80]
   end
 
   def present?(value)
