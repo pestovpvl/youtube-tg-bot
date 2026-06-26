@@ -4,8 +4,10 @@ require_relative 'file_worker'
 require_relative 'telegram_utils'
 
 class Messenger
-  def send_audio(api, chat_id, path, message)
-    title = File.basename(path, File.extname(path))
+  def send_audio(api, chat_id, path, message, title: nil)
+    title = title.to_s.strip
+    title = File.basename(path, File.extname(path)) if title.empty?
+    size = nil
     size = File.size(path)
     if size > FileWorker::MAX_UPLOAD_BYTES
       # Defensive: splitting can fail or still leave an oversized part, so fall back to document upload.
@@ -15,10 +17,10 @@ class Messenger
 
     api.send_audio(chat_id:, audio: Faraday::UploadIO.new(path, 'audio/mpeg'), title:)
   rescue Telegram::Bot::Exceptions::ResponseError => e
-    warn "#{t(message, :send_failed)} #{e} (size=#{size})"
+    warn "#{t(message, :send_failed)} #{e} (size=#{size || 'unknown'})"
     send_audio_fallback(api, chat_id, path, title, message, e)
   rescue => e
-    warn "#{t(message, :send_failed)} #{e} (size=#{size})"
+    warn "#{t(message, :send_failed)} #{e} (size=#{size || 'unknown'})"
     send_as_document(api, chat_id, path, title, message)
   ensure
     File.delete(path) rescue nil
