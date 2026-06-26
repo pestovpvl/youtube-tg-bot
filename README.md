@@ -79,7 +79,9 @@ YTDLP_TRANSCRIPT_LANGS – subtitle languages to try for YouTube transcripts bef
 
 TRANSCRIPTION_AUDIO_BITRATE – bitrate for compressed audio before OpenAI transcription (default: `64k`).
 
-TRANSCRIPTION_SEGMENT_SECONDS – segment length for transcription chunks (default: `600`).
+TRANSCRIPTION_SEGMENT_SECONDS – segment length for transcription chunks (default: `600`). If this is higher than `TRANSCRIPTION_MAX_SEGMENT_DURATION_SECONDS`, the lower max-duration value is used.
+
+TRANSCRIPTION_MAX_SEGMENT_DURATION_SECONDS – max duration per transcription upload, kept below OpenAI's model duration limit by default (default: `1320`).
 
 TRANSCRIPTION_MAX_UPLOAD_BYTES – max bytes per transcription upload, kept below OpenAI's 25 MB file limit by default (default: `25165824`, 24 MiB).
 
