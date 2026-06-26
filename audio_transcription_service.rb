@@ -11,6 +11,7 @@ class AudioTranscriptionService
   DEFAULT_MODEL = 'gpt-4o-transcribe'
   DEFAULT_BITRATE = '64k'
   DEFAULT_SEGMENT_SECONDS = 600
+  DEFAULT_MAX_SEGMENT_DURATION_SECONDS = 1_320
   DEFAULT_MAX_UPLOAD_BYTES = 24 * 1024 * 1024
   SILENCE_REMOVE_FILTER = 'silenceremove=start_periods=1:start_duration=0.3:start_threshold=-40dB:stop_periods=-1:stop_duration=0.7:stop_threshold=-40dB'
 
@@ -20,7 +21,15 @@ class AudioTranscriptionService
     @api_key = api_key.to_s.strip
     @model = present_or_default(model, DEFAULT_MODEL)
     @bitrate = present_or_default(ENV['TRANSCRIPTION_AUDIO_BITRATE'], DEFAULT_BITRATE)
-    @segment_seconds = env_integer('TRANSCRIPTION_SEGMENT_SECONDS', DEFAULT_SEGMENT_SECONDS, min: 60)
+    @max_segment_duration_seconds = env_integer(
+      'TRANSCRIPTION_MAX_SEGMENT_DURATION_SECONDS',
+      DEFAULT_MAX_SEGMENT_DURATION_SECONDS,
+      min: 60
+    )
+    @segment_seconds = [
+      env_integer('TRANSCRIPTION_SEGMENT_SECONDS', DEFAULT_SEGMENT_SECONDS, min: 60),
+      @max_segment_duration_seconds
+    ].min
     @max_upload_bytes = env_integer('TRANSCRIPTION_MAX_UPLOAD_BYTES', DEFAULT_MAX_UPLOAD_BYTES, min: 1_000_000)
     @last_part_count = 0
   end
@@ -81,7 +90,11 @@ class AudioTranscriptionService
   end
 
   def split_if_needed(path, dir)
-    return [path] if File.size(path) <= @max_upload_bytes
+    size = File.size(path)
+    if size <= @max_upload_bytes
+      duration = audio_duration(path)
+      return [path] if duration && duration <= @max_segment_duration_seconds
+    end
 
     pattern = File.join(dir, 'part_%03d.mp3')
     args = [
@@ -95,7 +108,7 @@ class AudioTranscriptionService
     ]
 
     unless run_ffmpeg(args, 'audio segmentation')
-      raise "Could not segment audio below #{@max_upload_bytes} bytes"
+      raise "Could not segment audio below #{@max_upload_bytes} bytes and #{@max_segment_duration_seconds} seconds"
     end
 
     parts = Dir.glob(File.join(dir, 'part_*.mp3')).sort
@@ -104,7 +117,26 @@ class AudioTranscriptionService
     oversized = parts.select { |part| File.size(part) > @max_upload_bytes }
     raise "Segmented audio still has oversized parts: #{oversized.map { |part| File.basename(part) }.join(', ')}" unless oversized.empty?
 
+    durations_by_part = parts.to_h { |part| [part, audio_duration(part)] }
+    unknown_duration = durations_by_part.select { |_part, duration| duration.nil? }.keys
+    unless unknown_duration.empty?
+      raise "Could not determine segmented audio duration for parts: #{unknown_duration.map { |part| File.basename(part) }.join(', ')}"
+    end
+
+    overlong = durations_by_part.select do |_part, part_duration|
+      part_duration > @max_segment_duration_seconds
+    end.keys
+    raise "Segmented audio still has overlong parts: #{overlong.map { |part| File.basename(part) }.join(', ')}" unless overlong.empty?
+
     parts
+  end
+
+  def audio_duration(path)
+    duration = FFMPEG::Movie.new(path).duration
+    duration&.to_f
+  rescue => e
+    warn "Could not determine audio duration for #{safe_text(path)}: #{e.class}: #{safe_text(e.message)}"
+    nil
   end
 
   def transcribe_part(path, prompt:, part_index:, total_parts:)
