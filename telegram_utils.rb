@@ -1,5 +1,8 @@
+require_relative 'safe_text_helper'
+
 module TelegramUtils
   MAX_RETRY_AFTER = (ENV['MAX_RETRY_AFTER'] || 10).to_i
+  MAX_MESSAGE_CHARS = 4000
   DEFAULT_PROGRESS_INTERVAL_SECONDS = 3
 
   class ProgressNotifier
@@ -67,5 +70,43 @@ module TelegramUtils
       warn "Telegram send_message failed (chat=#{chat_id}): #{e.class}: #{e.message}"
       false
     end
+  end
+
+  def self.send_long_text(api, chat_id, text, reply_markup: nil, max_chars: MAX_MESSAGE_CHARS, max_retries: 1, sleep_on_retry: true)
+    chunks = split_text(text, max_chars:)
+    return false if chunks.empty?
+
+    chunks.each_with_index.all? do |chunk, index|
+      send_message_with_retry(
+        api,
+        chat_id,
+        chunk,
+        reply_markup: index == chunks.length - 1 ? reply_markup : nil,
+        max_retries:,
+        sleep_on_retry:
+      )
+    end
+  end
+
+  def self.split_text(text, max_chars: MAX_MESSAGE_CHARS)
+    value = SafeTextHelper.safe_text(text).strip
+    return [] if value.empty?
+
+    max_chars = max_chars.to_i
+    raise ArgumentError, 'max_chars must be positive' unless max_chars.positive?
+
+    chunks = []
+    remaining = value
+    while remaining.length > max_chars
+      cut_at = remaining.rindex("\n", max_chars) || remaining.rindex(' ', max_chars) || max_chars
+      cut_at = max_chars if cut_at <= 0
+
+      chunk = remaining[0...cut_at].strip
+      chunks << chunk unless chunk.empty?
+      remaining = remaining[cut_at..].to_s.strip
+    end
+
+    chunks << remaining unless remaining.empty?
+    chunks
   end
 end
