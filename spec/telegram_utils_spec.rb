@@ -157,6 +157,64 @@ RSpec.describe TelegramUtils do
     expect(described_class).to have_received(:sleep).with(1).exactly(3).times
   end
 
+  describe '.split_text' do
+    it 'splits long text without exceeding the configured chunk size' do
+      text = "first line\n#{'word ' * 20}last"
+
+      chunks = described_class.split_text(text, max_chars: 30)
+
+      expect(chunks.length).to be > 1
+      expect(chunks).to all(satisfy { |chunk| chunk.length <= 30 })
+      expect(chunks.join(' ')).to include('first line')
+      expect(chunks.join(' ')).to include('last')
+    end
+
+    it 'returns no chunks for blank text' do
+      expect(described_class.split_text(" \n ", max_chars: 30)).to eq([])
+    end
+
+    it 'accepts a string chunk size' do
+      chunks = described_class.split_text('one two three four', max_chars: '8')
+
+      expect(chunks).to eq(['one two', 'three', 'four'])
+    end
+  end
+
+  describe '.send_long_text' do
+    it 'sends every chunk and attaches reply markup only to the last chunk' do
+      api = double('api')
+      reply_markup = double('reply_markup')
+      allow(described_class).to receive(:send_message_with_retry).and_return(true)
+
+      result = described_class.send_long_text(
+        api,
+        1,
+        'one two three four five six',
+        reply_markup:,
+        max_chars: 10,
+        sleep_on_retry: false
+      )
+
+      expect(result).to be(true)
+      expect(described_class).to have_received(:send_message_with_retry)
+        .with(api, 1, 'one two', reply_markup: nil, max_retries: 1, sleep_on_retry: false)
+      expect(described_class).to have_received(:send_message_with_retry)
+        .with(api, 1, 'three four', reply_markup: nil, max_retries: 1, sleep_on_retry: false)
+      expect(described_class).to have_received(:send_message_with_retry)
+        .with(api, 1, 'five six', reply_markup:, max_retries: 1, sleep_on_retry: false)
+    end
+
+    it 'stops when one chunk cannot be sent' do
+      api = double('api')
+      allow(described_class).to receive(:send_message_with_retry).and_return(true, false, true)
+
+      result = described_class.send_long_text(api, 1, 'one two three four five six', max_chars: 10, sleep_on_retry: false)
+
+      expect(result).to be(false)
+      expect(described_class).to have_received(:send_message_with_retry).twice
+    end
+  end
+
   describe TelegramUtils::ProgressNotifier do
     it 'throttles progress updates and suppresses duplicate text' do
       api = double('api')

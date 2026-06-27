@@ -117,6 +117,10 @@ def material_text(material)
    .to_s
 end
 
+def material_transcript(material)
+  SafeTextHelper.safe_text(material && material['transcript']).strip
+end
+
 def material_title(material)
   title = SafeTextHelper.safe_text(material && material['title']).strip
   title.empty? ? "material-#{material && material['id']}" : title
@@ -127,12 +131,50 @@ def estimate_minutes(text)
   [[(words / 150.0).ceil, 1].max, 999].min
 end
 
+def transcription_progress(bot, chat_id, lang)
+  progress_notifier = TelegramUtils::ProgressNotifier.new(bot.api, chat_id)
+  lambda do |stage, details|
+    key =
+      case stage
+      when :checking_subtitles then :checking_subtitles
+      when :preparing_audio then :preparing_transcription_audio
+      when :transcribing_part then :transcribing_part
+      end
+    next unless key
+
+    args = stage == :transcribing_part ? [details[:index], details[:total]] : []
+    progress_notifier.notify(t_lang(lang, key, *args))
+  end
+end
+
+def transcript_message(lang, transcript)
+  "#{t_lang(lang, :transcript_ready)}\n\n#{transcript}"
+end
+
+def send_transcript(bot, chat_id, lang, transcript)
+  TelegramUtils.send_long_text(bot.api, chat_id, transcript_message(lang, transcript))
+end
+
+def send_transcript_async(bot, chat_id, lang, transcript)
+  Thread.new do
+    send_transcript(bot, chat_id, lang, transcript)
+  rescue => e
+    error_message = SafeTextHelper.safe_text(e.message)
+    error_location = SafeTextHelper.safe_text(e.backtrace&.first)
+    warn "Transcript send failed: #{e.class}: #{error_message} at #{error_location}"
+  end
+end
+
 def material_markup(material_id, lang)
   kb = [
     [
       Telegram::Bot::Types::InlineKeyboardButton.new(
         text: t_lang(lang, :make_audio_button),
         callback_data: "content:audio:#{material_id}"
+      ),
+      Telegram::Bot::Types::InlineKeyboardButton.new(
+        text: t_lang(lang, :transcript_button),
+        callback_data: "content:transcript:#{material_id}"
       )
     ],
     [
@@ -330,7 +372,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           next
         end
 
-        unless %w[summary thinking audio].include?(action)
+        unless %w[summary thinking audio transcript].include?(action)
           bot.api.answer_callback_query(callback_query_id: message.id)
           next
         end
@@ -339,18 +381,37 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           case action
           when 'summary' then 'summary'
           when 'thinking' then 'thinking_card'
+          when 'transcript' then 'transcript'
           else 'audio'
           end
-        cached_output = action == 'audio' ? nil : content_repo.latest_output(material_id: material_id, output_type: output_type)
+        cached_output = %w[audio transcript].include?(action) ? nil : content_repo.latest_output(material_id: material_id, output_type: output_type)
         if cached_output && !cached_output['content_text'].to_s.strip.empty?
           bot.api.answer_callback_query(callback_query_id: message.id)
           TelegramUtils.send_message_with_retry(bot.api, chat_id, cached_output['content_text'], sleep_on_retry: false)
           next
         end
 
-        bot.api.answer_callback_query(callback_query_id: message.id, text: t_lang(lang, :ai_processing), show_alert: false)
+        if action == 'transcript'
+          existing_transcript = material_transcript(material)
+          unless existing_transcript.empty?
+            bot.api.answer_callback_query(callback_query_id: message.id)
+            send_transcript_async(bot, chat_id, lang, existing_transcript)
+            next
+          end
 
-        unless ai_service.configured?
+          unless material['source_type'] == 'link'
+            bot.api.answer_callback_query(callback_query_id: message.id, text: t_lang(lang, :no_transcript), show_alert: false)
+            next
+          end
+        end
+
+        bot.api.answer_callback_query(
+          callback_query_id: message.id,
+          text: t_lang(lang, action == 'transcript' ? :transcript_processing : :ai_processing),
+          show_alert: false
+        )
+
+        unless action == 'transcript' || ai_service.configured?
           TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :ai_not_configured), sleep_on_retry: false)
           next
         end
@@ -363,25 +424,23 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
         Thread.new do
           begin
             if material_text(material).empty? && material['source_type'] == 'link'
-              progress_notifier = TelegramUtils::ProgressNotifier.new(bot.api, chat_id)
-              progress = lambda do |stage, details|
-                key =
-                  case stage
-                  when :checking_subtitles then :checking_subtitles
-                  when :preparing_audio then :preparing_transcription_audio
-                  when :transcribing_part then :transcribing_part
-                  end
-                next unless key
-
-                args = stage == :transcribing_part ? [details[:index], details[:total]] : []
-                progress_notifier.notify(t_lang(lang, key, *args))
-              end
-              transcript = youtube_content_service.prepare_transcript(material, progress: progress)
+              transcript = youtube_content_service.prepare_transcript(
+                material,
+                progress: transcription_progress(bot, chat_id, lang)
+              )
               material = material.merge('transcript' => transcript)
-              TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :analyzing_transcript))
+              TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :analyzing_transcript)) unless action == 'transcript'
             end
 
             case action
+            when 'transcript'
+              transcript = material_transcript(material)
+              if transcript.empty?
+                TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :no_transcript), sleep_on_retry: false)
+                next
+              end
+
+              send_transcript(bot, chat_id, lang, transcript)
             when 'summary'
               text = ai_service.summarize(material, lang: lang, outputs: recent_outputs(content_repo, material_id))
               content_repo.create_output(material_id: material_id, output_type: 'summary', content_text: text)

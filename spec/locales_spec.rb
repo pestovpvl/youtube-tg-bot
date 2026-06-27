@@ -109,9 +109,11 @@ RSpec.describe 'locales' do
         :language_usage, :material_saved, :no_material, :ai_not_configured,
         :content_storage_unavailable, :ai_processing, :ai_busy, :ai_failed,
         :checking_subtitles, :preparing_transcription_audio, :transcribing_part,
-        :analyzing_transcript, :transcription_in_progress, :unsupported_youtube_source,
+        :analyzing_transcript, :transcript_processing, :transcript_ready, :no_transcript,
+        :transcription_in_progress, :unsupported_youtube_source,
         :unsupported_media, :ask_usage, :ask_not_allowed, :ask_unrelated,
-        :make_audio_button, :audio_done, :audio_done_truncated, :summary_button, :thinking_card_button, :ask_button, :save_button,
+        :make_audio_button, :audio_done, :audio_done_truncated, :transcript_button,
+        :summary_button, :thinking_card_button, :ask_button, :save_button,
         :ask_prompt
       ]
       
