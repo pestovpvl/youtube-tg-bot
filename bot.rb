@@ -2,6 +2,7 @@
 require 'dotenv/load'
 require 'telegram/bot'
 require 'fileutils'
+require 'tempfile'
 require_relative 'youtube_downloader'
 require_relative 'messenger'
 require_relative 'locales'
@@ -165,6 +166,41 @@ def send_transcript_async(bot, chat_id, lang, transcript)
   end
 end
 
+def transcript_file_name(material)
+  base = material_title(material)
+         .gsub(/[^\p{Alnum}\-_. ]/u, ' ')
+         .gsub(/\s+/, ' ')
+         .strip
+  base = 'transcript' if base.empty?
+  "#{base[0, 80]}-transcript.txt"
+end
+
+def send_transcript_file(bot, chat_id, material, lang, transcript)
+  Tempfile.create(['transcript-', '.txt']) do |file|
+    file.binmode
+    file.write(transcript_message(lang, transcript))
+    file.flush
+
+    bot.api.send_document(
+      chat_id:,
+      document: Faraday::UploadIO.new(file.path, 'text/plain', transcript_file_name(material)),
+      caption: t_lang(lang, :transcript_file_ready)
+    )
+  end
+  true
+rescue => e
+  error_message = SafeTextHelper.safe_text(e.message)
+  error_location = SafeTextHelper.safe_text(e.backtrace&.first)
+  warn "Transcript file send failed: #{e.class}: #{error_message} at #{error_location}"
+  false
+end
+
+def send_transcript_file_async(bot, chat_id, material, lang, transcript)
+  Thread.new do
+    send_transcript_file(bot, chat_id, material, lang, transcript)
+  end
+end
+
 def material_markup(material_id, lang)
   kb = [
     [
@@ -175,6 +211,10 @@ def material_markup(material_id, lang)
       Telegram::Bot::Types::InlineKeyboardButton.new(
         text: t_lang(lang, :transcript_button),
         callback_data: "content:transcript:#{material_id}"
+      ),
+      Telegram::Bot::Types::InlineKeyboardButton.new(
+        text: t_lang(lang, :transcript_file_button),
+        callback_data: "content:transcript_file:#{material_id}"
       )
     ],
     [
@@ -372,7 +412,7 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           next
         end
 
-        unless %w[summary thinking audio transcript].include?(action)
+        unless %w[summary thinking audio transcript transcript_file].include?(action)
           bot.api.answer_callback_query(callback_query_id: message.id)
           next
         end
@@ -381,21 +421,25 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
           case action
           when 'summary' then 'summary'
           when 'thinking' then 'thinking_card'
-          when 'transcript' then 'transcript'
+          when 'transcript', 'transcript_file' then 'transcript'
           else 'audio'
           end
-        cached_output = %w[audio transcript].include?(action) ? nil : content_repo.latest_output(material_id: material_id, output_type: output_type)
+        cached_output = %w[audio transcript transcript_file].include?(action) ? nil : content_repo.latest_output(material_id: material_id, output_type: output_type)
         if cached_output && !cached_output['content_text'].to_s.strip.empty?
           bot.api.answer_callback_query(callback_query_id: message.id)
           TelegramUtils.send_message_with_retry(bot.api, chat_id, cached_output['content_text'], sleep_on_retry: false)
           next
         end
 
-        if action == 'transcript'
+        if %w[transcript transcript_file].include?(action)
           existing_transcript = material_transcript(material)
           unless existing_transcript.empty?
             bot.api.answer_callback_query(callback_query_id: message.id)
-            send_transcript_async(bot, chat_id, lang, existing_transcript)
+            if action == 'transcript_file'
+              send_transcript_file_async(bot, chat_id, material, lang, existing_transcript)
+            else
+              send_transcript_async(bot, chat_id, lang, existing_transcript)
+            end
             next
           end
 
@@ -407,11 +451,11 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
 
         bot.api.answer_callback_query(
           callback_query_id: message.id,
-          text: t_lang(lang, action == 'transcript' ? :transcript_processing : :ai_processing),
+          text: t_lang(lang, %w[transcript transcript_file].include?(action) ? :transcript_processing : :ai_processing),
           show_alert: false
         )
 
-        unless action == 'transcript' || ai_service.configured?
+        unless %w[transcript transcript_file].include?(action) || ai_service.configured?
           TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :ai_not_configured), sleep_on_retry: false)
           next
         end
@@ -429,18 +473,22 @@ Telegram::Bot::Client.run(TOKEN, proxy: PROXY) do |bot|
                 progress: transcription_progress(bot, chat_id, lang)
               )
               material = material.merge('transcript' => transcript)
-              TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :analyzing_transcript)) unless action == 'transcript'
+              TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :analyzing_transcript)) unless %w[transcript transcript_file].include?(action)
             end
 
             case action
-            when 'transcript'
+            when 'transcript', 'transcript_file'
               transcript = material_transcript(material)
               if transcript.empty?
                 TelegramUtils.send_message_with_retry(bot.api, chat_id, t_lang(lang, :no_transcript), sleep_on_retry: false)
                 next
               end
 
-              send_transcript(bot, chat_id, lang, transcript)
+              if action == 'transcript_file'
+                send_transcript_file(bot, chat_id, material, lang, transcript)
+              else
+                send_transcript(bot, chat_id, lang, transcript)
+              end
             when 'summary'
               text = ai_service.summarize(material, lang: lang, outputs: recent_outputs(content_repo, material_id))
               content_repo.create_output(material_id: material_id, output_type: 'summary', content_text: text)
