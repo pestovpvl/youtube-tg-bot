@@ -99,7 +99,7 @@ MAX_CONCURRENT_AI_JOBS – max concurrent AI/content jobs across the process (de
 
 The bot now stores processed materials in SQLite:
 - YouTube links are saved after a request is accepted.
-- YouTube transcription is lazy: it starts only when an allowed user presses `Transcript`, `Summary`, `Thinking card`, or `Make audio`.
+- YouTube transcription is lazy: it starts only when an allowed user presses `Transcript`, `Transcript .txt`, `Summary`, `Thinking card`, or `Make audio`.
 - The bot first tries manual or automatic YouTube subtitles. If they are unavailable, it downloads temporary audio, compresses it, removes silence, splits oversized audio into parts, transcribes every part, and stores the combined transcript.
 - A stored transcript and generated summary/thinking card are reused on repeated button presses.
 - Long transcripts are analyzed in chunks and reduced into a final result instead of being truncated.
@@ -110,6 +110,7 @@ The bot now stores processed materials in SQLite:
 After a material is saved, the bot shows buttons:
 - `Make audio` / `Сделать аудио`
 - `Transcript` / `Транскрипт`
+- `Transcript .txt` / `Транскрипт .txt`
 - `Summary` / `Саммари`
 - `Thinking card` / `Карточка мышления`
 - `Ask a question` / `Задать вопрос`
@@ -141,6 +142,7 @@ Content materials are stored separately in the same SQLite database when content
 - Click `Thinking card` for a text material.
 - Click `Make audio` for a text material and confirm an MP3 is returned.
 - Click `Transcript` for a saved YouTube/audio/video material and confirm the transcript is returned in Telegram-sized chunks.
+- Click `Transcript .txt` for a saved YouTube/audio/video material and confirm the full transcript is returned as one text file.
 - Send a Telegram video file as an allowed user and confirm the bot transcribes it and returns AI buttons.
 - Send `/ask Why is this important?` from an allowed Telegram user after a material was saved.
 - Send `/ask ...` from a non-allowed user and confirm the bot refuses.
