@@ -9,12 +9,12 @@ RSpec.describe 'locales' do
   describe 'LOCALES constant' do
     it 'contains English translations' do
       expect(LOCALES['en']).to be_a(Hash)
-      expect(LOCALES['en'][:start]).to eq("Send me a YouTube video/playlist link, I'll return MP3.")
+      expect(LOCALES['en'][:start]).to eq("Send me a YouTube, VK, or RuTube video/playlist link, I'll return MP3.")
     end
     
     it 'contains Russian translations' do
       expect(LOCALES['ru']).to be_a(Hash)
-      expect(LOCALES['ru'][:start]).to eq('Пришли ссылку на видео или плейлист YouTube, я верну MP3.')
+      expect(LOCALES['ru'][:start]).to eq('Пришли ссылку на видео или плейлист YouTube, VK или RuTube, я верну MP3.')
     end
   end
   
@@ -22,7 +22,7 @@ RSpec.describe 'locales' do
     context 'with English language' do
       it 'returns English text for static key' do
         result = t(english_message, :start)
-        expect(result).to eq("Send me a YouTube video/playlist link, I'll return MP3.")
+        expect(result).to eq("Send me a YouTube, VK, or RuTube video/playlist link, I'll return MP3.")
       end
       
       it 'returns English text for all static keys' do
@@ -41,7 +41,7 @@ RSpec.describe 'locales' do
     context 'with Russian language' do
       it 'returns Russian text for static key' do
         result = t(russian_message, :start)
-        expect(result).to eq('Пришли ссылку на видео или плейлист YouTube, я верну MP3.')
+        expect(result).to eq('Пришли ссылку на видео или плейлист YouTube, VK или RuTube, я верну MP3.')
       end
       
       it 'returns Russian text for all static keys' do
@@ -60,14 +60,14 @@ RSpec.describe 'locales' do
     context 'with unsupported language' do
       it 'falls back to English' do
         result = t(unsupported_message, :start)
-        expect(result).to eq("Send me a YouTube video/playlist link, I'll return MP3.")
+        expect(result).to eq("Send me a YouTube, VK, or RuTube video/playlist link, I'll return MP3.")
       end
     end
     
     context 'without language information' do
       it 'falls back to English' do
         result = t(message_without_lang, :start)
-        expect(result).to eq("Send me a YouTube video/playlist link, I'll return MP3.")
+        expect(result).to eq("Send me a YouTube, VK, or RuTube video/playlist link, I'll return MP3.")
       end
     end
     

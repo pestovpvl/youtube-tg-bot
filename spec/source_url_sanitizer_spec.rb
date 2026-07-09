@@ -19,6 +19,18 @@ RSpec.describe SourceUrlSanitizer do
     expect(sanitized).to eq('https://example.com/path')
   end
 
+  it 'keeps query strings for supported vk urls' do
+    sanitized = described_class.sanitize('https://vk.com/video-1_2?z=video-1_2%2Fplaylist_3&from=share')
+
+    expect(sanitized).to eq('https://vk.com/video-1_2?z=video-1_2%2Fplaylist_3&from=share')
+  end
+
+  it 'keeps query strings for supported rutube urls' do
+    sanitized = described_class.sanitize('https://rutube.ru/video/abc123/?utm_source=share&foo=bar')
+
+    expect(sanitized).to eq('https://rutube.ru/video/abc123/?utm_source=share&foo=bar')
+  end
+
   it 'returns nil for invalid urls that cannot be safely reduced' do
     expect(described_class.sanitize('https://exa mple.com')).to be_nil
   end
