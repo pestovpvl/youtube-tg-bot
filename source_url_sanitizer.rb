@@ -24,6 +24,8 @@ module SourceUrlSanitizer
         %w[v list]
       when 'youtu.be'
         %w[list]
+      when 'vk.com', 'www.vk.com', 'm.vk.com', 'vkvideo.ru', 'www.vkvideo.ru', 'rutube.ru', 'www.rutube.ru', 'm.rutube.ru'
+        params.map(&:first).uniq
       else
         []
       end

@@ -36,6 +36,30 @@ RSpec.describe YouTubeContentService do
     repo.find_material(id)
   end
 
+  it 'accepts supported vk links' do
+    material = create_material
+    material['source_url'] = 'https://vk.com/video-1_2'
+    allow(extractor).to receive(:extract).with(material['source_url']).and_return('VK transcript')
+
+    expect(service.prepare_transcript(material)).to eq('VK transcript')
+  end
+
+  it 'accepts supported rutube links' do
+    material = create_material
+    material['source_url'] = 'https://rutube.ru/video/abc123/'
+    allow(extractor).to receive(:extract).with(material['source_url']).and_return('RuTube transcript')
+
+    expect(service.prepare_transcript(material)).to eq('RuTube transcript')
+  end
+
+  it 'rejects unsupported links' do
+    material = create_material
+    material['source_url'] = 'https://example.com/video/abc123'
+
+    expect { service.prepare_transcript(material) }
+      .to raise_error(described_class::UnsupportedSource, 'Material is not a supported video link')
+  end
+
   it 'reuses a stored transcript without external work' do
     material = create_material(transcript: 'Stored transcript')
     allow(extractor).to receive(:extract)
