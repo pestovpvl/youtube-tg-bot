@@ -6,7 +6,11 @@ class YouTubeContentService
   class StorageUnavailable < StandardError; end
   class UnsupportedSource < StandardError; end
 
-  YOUTUBE_HOSTS = %w[youtube.com www.youtube.com m.youtube.com youtu.be].freeze
+  SUPPORTED_HOSTS = %w[
+    youtube.com www.youtube.com m.youtube.com youtu.be
+    vk.com www.vk.com m.vk.com vkvideo.ru www.vkvideo.ru
+    rutube.ru www.rutube.ru m.rutube.ru
+  ].freeze
 
   def initialize(content_repo:, transcript_extractor:, audio_transcription_service:, downloader_factory:)
     @content_repo = content_repo
@@ -21,7 +25,7 @@ class YouTubeContentService
 
     material_id = material.fetch('id')
     url = material['source_url'].to_s
-    raise UnsupportedSource, 'Material is not a YouTube link' unless youtube_url?(url)
+    raise UnsupportedSource, 'Material is not a supported video link' unless supported_url?(url)
 
     case @content_repo.claim_transcription(material_id)
     when :claimed
@@ -40,7 +44,7 @@ class YouTubeContentService
     begin
       downloader = @downloader_factory.call
       source_urls = playlist_url?(url) ? downloader.urls_from(url) : [url]
-      raise UnsupportedSource, 'YouTube playlist contains no supported videos' if source_urls.empty?
+      raise UnsupportedSource, 'Playlist contains no supported videos' if source_urls.empty?
 
       transcripts = source_urls.each_with_index.map do |source_url, index|
         progress&.call(:processing_video, { index: index + 1, total: source_urls.size })
@@ -91,9 +95,9 @@ class YouTubeContentService
     end
   end
 
-  def youtube_url?(url)
+  def supported_url?(url)
     uri = URI.parse(url)
-    uri.is_a?(URI::HTTP) && YOUTUBE_HOSTS.include?(uri.host.to_s.downcase)
+    uri.is_a?(URI::HTTP) && SUPPORTED_HOSTS.include?(uri.host.to_s.downcase)
   rescue URI::InvalidURIError
     false
   end

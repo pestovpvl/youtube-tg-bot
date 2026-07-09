@@ -3,12 +3,12 @@
 ![Coverage](https://img.shields.io/badge/coverage-88.16%25-green.svg)
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 
-# Telegram YouTube MP3 Bot
+# Telegram Video MP3 Bot
 
-A simple Telegram bot that takes a YouTube video or playlist link and returns MP3 audio files.
+A simple Telegram bot that takes a YouTube, VK, or RuTube video or playlist link and returns MP3 audio files.
 
 ## Features
-- Supports single YouTube videos and playlists.
+- Supports single YouTube, VK, and RuTube videos and playlists.
 - Converts audio using `yt-dlp`.
 - Sends MP3 files directly via Telegram.
 - Cleans up temporary files after sending.
@@ -75,7 +75,7 @@ AI_MAX_CONTEXT_CHARS – max material context sent to the text model (default: `
 
 AI_ANALYSIS_CHUNK_CHARS – chunk size used to analyze long transcripts before final synthesis (default: `16000`).
 
-YTDLP_TRANSCRIPT_LANGS – subtitle languages to try for YouTube transcripts before summary/thinking actions (default: `ru,en.*`).
+YTDLP_TRANSCRIPT_LANGS – subtitle languages to try for supported site transcripts before summary/thinking actions (default: `ru,en.*`).
 
 TRANSCRIPTION_AUDIO_BITRATE – bitrate for compressed audio before OpenAI transcription (default: `64k`).
 
