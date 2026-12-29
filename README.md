@@ -1,43 +1,82 @@
-![Ruby](https://img.shields.io/badge/ruby-3.3.5-red.svg)
-![RSpec](https://img.shields.io/badge/tests-34%20passing-brightgreen.svg)
-![Coverage](https://img.shields.io/badge/coverage-88.16%25-green.svg)
+![Ruby](https://img.shields.io/badge/ruby-3.3-red.svg)
+![RSpec](https://img.shields.io/badge/tests-209-brightgreen.svg)
+![Coverage](https://img.shields.io/badge/coverage-95%25-brightgreen.svg)
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 
-# Telegram Video MP3 Bot
+# AI Media Assistant
 
-A simple Telegram bot that takes a YouTube, VK, or RuTube video or playlist link and returns MP3 audio files.
+A Telegram bot that turns videos, voice notes and text into something you can use: transcripts, summaries, "thinking cards", spoken audio and answers to your questions. Built in Ruby with OpenAI speech-to-text, text and text-to-speech models.
+
+Send it a YouTube, VK or RuTube link, a voice message, an audio or video file, or a piece of text. The bot saves it as a material and offers one-tap AI actions.
+
+More about the project: [pavelpestov.com/projects/ai-media-assistant](https://pavelpestov.com/projects/ai-media-assistant/)
 
 ## Features
-- Supports single YouTube, VK, and RuTube videos and playlists.
-- Converts audio using `yt-dlp`.
-- Sends MP3 files directly via Telegram.
-- Cleans up temporary files after sending.
-- Multi-language responses (English and Russian, auto-detected from Telegram `language_code`).
-- Stores text/link/uploaded media materials and offers AI actions: summary, thinking card, and allowlisted `/ask` questions about the last material.
+
+- **Transcripts of any length.** The bot uses existing subtitles when available. Otherwise it downloads the audio, removes silence, compresses it, splits it into parts that fit the model's limits and transcribes them with `gpt-4o-transcribe`.
+- **Summaries and thinking cards.** Long transcripts are analysed chunk by chunk and merged into one result instead of being cut off.
+- **Questions about the material.** `/ask` answers questions about the last saved material.
+- **Make audio.** It turns any text material into an MP3 with OpenAI TTS.
+- **Video to MP3.** It converts single videos and playlists, for everyone.
+- **Two languages.** English and Russian, detected from Telegram or set with `/language en|ru`.
+- **Access control.** AI features are limited to an allowlist of Telegram user IDs, with a cap on concurrent AI jobs per process and one per chat.
+- **Reliability.** SQLite job history, claimable transcription jobs that recover after a crash, Telegram 429 handling and cleanup of temporary files.
+
+## How it works
+
+```
+link / voice / file / text
+        │
+        ▼
+  save material (SQLite)
+        │
+        ▼
+subtitles (yt-dlp) ──none──▶ ffmpeg: compress, remove silence, split ──▶ gpt-4o-transcribe
+        │                                                                     │
+        └──────────────────────────── transcript ◀────────────────────────────┘
+                                          │
+                         chunked analysis (gpt-4o-mini)
+                                          │
+        Transcript · Summary · Thinking card · Make audio · Ask a question
+```
+
+Transcripts and generated results are stored and reused when a button is pressed again.
+
+## Stack
+
+Ruby · telegram-bot-ruby · OpenAI API (gpt-4o-transcribe, gpt-4o-mini, gpt-4o-mini-tts) · yt-dlp · ffmpeg · SQLite · RSpec · SimpleCov · Docker
 
 ## Requirements
-- Ruby 3.x
-- [yt-dlp](https://github.com/yt-dlp/yt-dlp) installed and available in `$PATH`
-- [ffmpeg](https://ffmpeg.org/) installed and available in `$PATH` for audio conversion, splitting, silence removal, and transcription preprocessing
-- Telegram Bot API token
+
+- Ruby 3.3
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org/) available in `$PATH`
+- A Telegram bot token
+- An OpenAI API key for the AI features
 
 ## Setup
-1. Clone the repo:
-   ```bash
-   git clone https://github.com/yourname/telegram-youtube-mp3-bot.git
-   cd telegram-youtube-mp3-bot
 
-2. Install gems:
-    ```bundle install```
+```bash
+git clone https://github.com/pestovpvl/youtube-tg-bot.git
+cd youtube-tg-bot
+bundle install
+cp .env.example .env   # set TELEGRAM_TOKEN, OPENAI_API_KEY, ALLOWED_AI_USER_IDS
+ruby bot.rb
+```
 
-3. Create a .env file:
-    ```cp .env.example .env```
-# edit with your TELEGRAM_TOKEN and optional TG_PROXY
+Or with Docker: `docker compose up -d`.
 
-4. Run the bot:
-    ```ruby bot.rb```
+## Tests
 
-## Environment Variables
+```bash
+bundle exec rspec
+```
+
+The tests that check playlist detection call `yt-dlp`, so it needs to be installed.
+
+## Configuration
+
+<details>
+<summary>All environment variables</summary>
 
 TELEGRAM_TOKEN – your Telegram bot token (required).
 
@@ -95,9 +134,11 @@ TRANSCRIPTION_PROGRESS_INTERVAL_SECONDS – minimum delay between Telegram trans
 
 MAX_CONCURRENT_AI_JOBS – max concurrent AI/content jobs across the process (default: `2`). The bot also allows only one active AI job per chat.
 
-## Content Thinking
+</details>
 
-The bot now stores processed materials in SQLite:
+## Materials and AI actions
+
+The bot stores processed materials in SQLite:
 - YouTube links are saved after a request is accepted.
 - YouTube transcription is lazy: it starts only when an allowed user presses `Transcript`, `Transcript .txt`, `Summary`, `Thinking card`, or `Make audio`.
 - The bot first tries manual or automatic YouTube subtitles. If they are unavailable, it downloads temporary audio, compresses it, removes silence, splits oversized audio into parts, transcribes every part, and stores the combined transcript.
